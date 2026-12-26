@@ -73,3 +73,84 @@ describe("Workload Plans UI privacy and lifecycle",()=>{
     expect(screen.queryByLabelText("Workload plan summary")).toBeNull();
   });
 });
+
+describe("two-artifact local workload comparison",()=>{
+  const secondArtifact='[{"Query Text":"PRIVATE_SECOND_QUERY","Plan":{"Node Type":"Index Scan","Schema":"sales","Relation Name":"orders","Plan Rows":300,"Actual Rows":50,"Actual Loops":0,"Filter":"PRIVATE_SECOND_FILTER"}}]';
+  const candidate=secondArtifact.replace('"Actual Rows":50,"Actual Loops":0','"Actual Rows":50,"Actual Loops":1');
+  async function importA(){
+    fireEvent.change(screen.getByLabelText("Import PostgreSQL EXPLAIN JSON"),{target:{files:[stubFile(artifact)]}});
+    await screen.findByLabelText("Workload plan summary");
+  }
+  async function importB(content=candidate){
+    fireEvent.change(screen.getByLabelText("Import second PostgreSQL EXPLAIN JSON"),{target:{files:[stubFile(content)]}});
+    return await screen.findByLabelText("Plan comparison summary");
+  }
+  it("shows same-snapshot comparison with neutral deltas and preserves both inspectors and privacy",async()=>{
+    const fetch=vi.fn();vi.stubGlobal("fetch",fetch);
+    render(<WorkloadView model={model} scope={scope} onConnect={onConnect}/>);
+    expect(screen.queryByRole("button",{name:"Compare a second plan"})).toBeNull();
+    await importA();expect(screen.getByRole("button",{name:"Compare a second plan"})).toBeTruthy();
+    const summary=await importB();
+    expect(summary.textContent).toContain("Same selected snapshot");
+    expect(summary.textContent).toContain("Partial evidence / correspondence");
+    expect(summary.textContent).toContain("Seq Scan");
+    expect(summary.textContent).toContain("Index Scan");
+    expect(summary.textContent).toContain("sales.orders");
+    expect(summary.textContent).toContain("No delta: at least one field is unavailable.");
+    expect(summary.textContent).toContain("not a benchmark, speedup");
+    expect(document.body.textContent).not.toMatch(/PRIVATE_/);
+    for(const name of ["Download Plan A sanitized summary","Download Plan B sanitized summary"]){
+      expect(screen.getByRole("button",{name}).getAttribute("aria-describedby")).toBe("workload-export-note");
+    }
+    fireEvent.click(screen.getByRole("button",{name:/^Plan A$/}));
+    expect(screen.getByLabelText("Workload plan summary").textContent).toContain("Seq Scan");
+    fireEvent.click(screen.getByRole("button",{name:/^Plan B$/}));
+    expect(screen.getByLabelText("Workload plan summary").textContent).toContain("Index Scan");
+    fireEvent.click(screen.getByRole("button",{name:/^Comparison$/}));
+    expect(screen.getByLabelText("Plan comparison summary")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"Clear comparison"}));
+    expect(screen.queryByLabelText("Plan comparison summary")).toBeNull();
+    expect(screen.getByLabelText("Workload plan summary").textContent).toContain("Seq Scan");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("replacing B with malformed or oversized data discards only B and never exposes payloads",async()=>{
+    render(<WorkloadView model={model} scope={scope} onConnect={onConnect}/>);
+    await importA();await importB();
+    const input=screen.getByLabelText("Import second PostgreSQL EXPLAIN JSON");
+    fireEvent.change(input,{target:{files:[stubFile(secondArtifact)]}});
+    expect((await screen.findByRole("alert")).textContent).toContain("Plan B:");
+    expect(screen.queryByLabelText("Plan comparison summary")).toBeNull();
+    expect(screen.getByLabelText("Workload plan summary").textContent).toContain("Seq Scan");
+    const big=stubFile("PRIVATE_TOO_BIG",PLAN_MAX_BYTES+1);
+    fireEvent.change(input,{target:{files:[big]}});
+    expect(screen.getByRole("alert").textContent).toContain("256 KiB");
+    expect(big.text).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(/PRIVATE_/);
+  });
+  it("rejects delayed reads after clearing/replacing A, switching snapshot, or entering synthetic practice",async()=>{
+    const {rerender}=render(<WorkloadView model={model} scope={scope} onConnect={onConnect}/>);
+    await importA();
+    let resolve!:(s:string)=>void;
+    const delayed=()=>({size:candidate.length,text:vi.fn(()=>new Promise<string>(r=>{resolve=r;}))});
+    fireEvent.change(screen.getByLabelText("Import second PostgreSQL EXPLAIN JSON"),{target:{files:[delayed()]}});
+    fireEvent.click(screen.getByRole("button",{name:"Clear comparison"}));
+    await act(async()=>resolve(candidate));
+    expect(screen.queryByLabelText("Plan comparison summary")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Import second PostgreSQL EXPLAIN JSON"),{target:{files:[delayed()]}});
+    const newScope={...scope,versionId:"v2"};
+    rerender(<WorkloadView model={model} scope={newScope} onConnect={onConnect}/>);
+    await act(async()=>resolve(candidate));
+    expect(screen.queryByLabelText("Workload plan summary")).toBeNull();
+    expect(screen.queryByLabelText("Plan comparison summary")).toBeNull();
+    await importA();await importB();
+    await importA(); // replacing A clears B
+    expect(screen.queryByLabelText("Plan comparison summary")).toBeNull();
+    expect(screen.getByRole("button",{name:"Compare a second plan"})).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Import second PostgreSQL EXPLAIN JSON"),{target:{files:[delayed()]}});
+    fireEvent.click(screen.getByRole("button",{name:"Try synthetic plan"}));
+    await act(async()=>resolve(candidate));
+    expect(screen.queryByLabelText("Plan comparison summary")).toBeNull();
+    expect(screen.queryByRole("button",{name:"Compare a second plan"})).toBeNull();
+    expect(screen.getByLabelText("Workload plan summary").textContent).toContain("Synthetic · fictional");
+  });
+});

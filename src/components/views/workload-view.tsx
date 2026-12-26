@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, AlertTriangle, ArrowDownToLine, ArrowRight, Braces, Database, FileJson, FlaskConical, Gauge, GitBranch, Layers, Loader2, Search, ShieldCheck, Timer, Upload, X } from "lucide-react";
+import { Activity, AlertTriangle, ArrowDownToLine, ArrowRight, Braces, Database, FileJson, FlaskConical, Gauge, GitBranch, GitCompare, Layers, Loader2, Search, ShieldCheck, Timer, Upload, X } from "lucide-react";
 import { Card, CardHeader, Chip, EngineChip } from "@/components/ui";
 import { analyzeWorkloadPlan, PLAN_MAX_BYTES, PLAN_MAX_DEPTH, PLAN_MAX_NODES, serializeWorkloadSummary, syntheticWorkloadPlan, WorkloadPlanError, type Binding, type OperatorGroup, type PlanNode, type PlanReport, type PlanSignal, type WorkloadScope } from "@/lib/workload-plan";
+import { compareWorkloadPlans, importedInScope } from "@/lib/workload-comparison";
+import WorkloadComparisonView from "./workload-comparison";
 import type { ModelT } from "./types";
 
 const button="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-45";
@@ -149,48 +151,59 @@ function PlanInspector({report}:{report:PlanReport}){
 
 export default function WorkloadView({model,scope,onConnect,onAnalysis}:{model:ModelT|null;scope:WorkloadScope|null;onConnect:()=>void;onAnalysis?:()=>void}){
   const [report,setReport]=useState<PlanReport|null>(null);
+  const [second,setSecond]=useState<PlanReport|null>(null);
+  const [view,setView]=useState<"a"|"b"|"compare">("a");
   const [revision,setRevision]=useState(0);
   const [error,setError]=useState("");
-  const [busy,setBusy]=useState(false);
+  const [pending,setPending]=useState<"a"|"b"|null>(null);
+  const busy=pending!==null;
   const fileInput=useRef<HTMLInputElement|null>(null);
+  const secondInput=useRef<HTMLInputElement|null>(null);
   const request=useRef(0);
   const activeScope=model?.engine==="postgres"&&scope!==null?scope:null;
-  const key=activeScope?`${activeScope.projectId}:${activeScope.storeId}:${activeScope.scanId}:${activeScope.versionId}`:"none";
-  // Parent key changes on every selected source/version. Also guard async file
-  // reads in the component itself if props update before unmount.
+  const key=activeScope?JSON.stringify([activeScope.projectId,activeScope.storeId,activeScope.scanId,activeScope.versionId]):"none";
+  // Parent key changes on selected source/version; a local request generation
+  // invalidates both import slots when clearing, replacing or switching scope.
   const scopeKey=useRef(key);
   const invalidate=useCallback(()=>{request.current++;},[]);
-  useEffect(()=>{scopeKey.current=key;invalidate();setReport(null);setError("");setBusy(false);return invalidate;},[key,invalidate]);
-  function clear(){invalidate();setReport(null);setError("");setBusy(false);setRevision(x=>x+1);}
+  useEffect(()=>{scopeKey.current=key;invalidate();setReport(null);setSecond(null);setView("a");setError("");setPending(null);return invalidate;},[key,invalidate]);
+  function clear(){invalidate();setReport(null);setSecond(null);setView("a");setError("");setPending(null);setRevision(x=>x+1);}
+  function clearSecond(){invalidate();setSecond(null);setView("a");setError("");setPending(null);}
   function sample(){clear();setReport(syntheticWorkloadPlan());}
-  async function importFile(file:File){
-    clear();
-    if(!activeScope||!model){setError("Select a captured PostgreSQL datastore and version first.");return;}
-    if(file.size>PLAN_MAX_BYTES){setError("Plan file exceeds 256 KiB. Export a smaller single plan.");return;}
+  // Render guards prevent either previous capture from being shown before the
+  // scope-change cleanup effect runs. Synthetic practice is independent.
+  const result=report?.origin==="synthetic"?report:importedInScope(report,activeScope)?report:null;
+  const eligible=importedInScope(result,activeScope);
+  const resultB=eligible&&importedInScope(second,activeScope)?second:null;
+  const comparison=result&&resultB&&activeScope?compareWorkloadPlans(result,resultB,activeScope):null;
+  async function importFile(file:File,side:"a"|"b"){
+    if(side==="a")clear();else clearSecond();
+    const prefix=side==="b"?"Plan B: ":"";
+    if(!activeScope||!model||side==="b"&&!eligible){setError(prefix+"Select a captured PostgreSQL datastore and version first.");return;}
+    if(file.size>PLAN_MAX_BYTES){setError(prefix+"Plan file exceeds 256 KiB. Export a smaller single plan.");return;}
     const seq=request.current,currentKey=key;
-    setBusy(true);
+    setPending(side);
     try{
-      // File text stays a transient local variable, never React state, log,
-      // storage, provider input, request body, or exported file.
+      // File text stays transient; neither original file nor name enters React
+      // state, logs, storage, a provider, request body or exported projection.
       const text=await file.text();
       if(request.current!==seq||scopeKey.current!==currentKey)return;
-      setReport(analyzeWorkloadPlan(text,model,activeScope));
-    }catch(e){if(request.current===seq&&scopeKey.current===currentKey)setError(e instanceof WorkloadPlanError?e.message:"Could not read this plan file. Choose a valid PostgreSQL EXPLAIN JSON document.");}
-    finally{if(request.current===seq&&scopeKey.current===currentKey)setBusy(false);}
+      const parsed=analyzeWorkloadPlan(text,model,activeScope);
+      if(side==="a")setReport(parsed);
+      else{setSecond(parsed);setView("compare");}
+    }catch(e){if(request.current===seq&&scopeKey.current===currentKey)setError(prefix+(e instanceof WorkloadPlanError?e.message:"Could not read this plan file. Choose a valid PostgreSQL EXPLAIN JSON document."));}
+    finally{if(request.current===seq&&scopeKey.current===currentKey)setPending(null);}
   }
-  // Ignore a previous import while the selected scope changes (even before the
-  // cleanup effect runs). Synthetic practice is independent of any source.
-  const result=report?.origin==="imported"&&(!activeScope||report.scope?.projectId!==activeScope.projectId||report.scope.storeId!==activeScope.storeId||report.scope.scanId!==activeScope.scanId||report.scope.versionId!==activeScope.versionId)?null:report;
-  function download(){
-    if(!result)return;
-    const url=URL.createObjectURL(new Blob([serializeWorkloadSummary(result)],{type:"application/json"}));
-    const a=document.createElement("a");a.href=url;a.download="db-architect-workload-summary.json";document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),0);
+  function download(plan:PlanReport|null,side?:"a"|"b"){
+    if(!plan)return;
+    const url=URL.createObjectURL(new Blob([serializeWorkloadSummary(plan)],{type:"application/json"}));
+    const a=document.createElement("a");a.href=url;a.download=side?`db-architect-workload-plan-${side}-summary.json`:"db-architect-workload-summary.json";document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),0);
   }
   return <div className="space-y-4">
     <section aria-label="Workload source scope" className="surface min-w-0 p-4 sm:p-5">
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-center">
         <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-700 dark:text-violet-300"><Gauge size={20}/></span><div className="min-w-0"><h2 className="font-bold text-ink">Workload evidence lab</h2><p className="text-xs text-ink-muted">PostgreSQL query-plan diagnostics</p></div><Chip className="bg-emerald-500/10 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300"><ShieldCheck size={11}/> Offline · local only</Chip></div>
-          <p className="mt-3 max-w-2xl text-sm leading-6 text-ink-muted">Inspect one existing EXPLAIN JSON artifact, compare reported estimates and runtime counters, and connect operators to captured schema objects. Nothing is run against your database.</p>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-ink-muted">Inspect an existing EXPLAIN JSON artifact or compare two in the same captured snapshot. Distinguish planner estimates from reported runtime and bind exact captured names. Workload Plans runs nothing against your database.</p>
         </div>
         <VisualGuide/>
       </div>
@@ -199,18 +212,22 @@ export default function WorkloadView({model,scope,onConnect,onAnalysis}:{model:M
         {activeScope?<><EngineChip engine="postgres"/><span className="break-words font-medium text-ink">{activeScope.project} / {activeScope.store}</span><span className="break-words">{activeScope.label??"Captured schema"}{activeScope.version!=null?` · v${activeScope.version}`:""}</span><span className="font-mono text-[10px]">scan {activeScope.scanId.slice(0,8)}</span><Chip className="bg-muted text-ink-muted ring-line">{activeScope.status}</Chip></>:<span>No eligible attached PostgreSQL version selected. Imports are disabled; the independent example is still available.</span>}
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <input ref={fileInput} type="file" accept=".json,application/json" aria-label="Import PostgreSQL EXPLAIN JSON" className="sr-only" disabled={!activeScope||busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void importFile(file);}}/>
-        <button type="button" className={button} disabled={!activeScope||busy} onClick={()=>fileInput.current?.click()}>{busy?<Loader2 size={16} className="animate-spin"/>:<Upload size={16}/>} Import EXPLAIN JSON</button>
+        <input ref={fileInput} type="file" accept=".json,application/json" aria-label="Import PostgreSQL EXPLAIN JSON" className="sr-only" disabled={!activeScope||busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void importFile(file,"a");}}/>
+        <button type="button" className={button} disabled={!activeScope||busy} onClick={()=>fileInput.current?.click()}>{pending==="a"?<Loader2 size={16} className="animate-spin"/>:<Upload size={16}/>} Import EXPLAIN JSON</button>
         <button type="button" className={quiet} onClick={sample}><FlaskConical size={14}/> Try synthetic plan</button>
-        {result&&<><button type="button" onClick={download} className={quiet} aria-describedby="workload-export-note"><ArrowDownToLine size={14}/> Download sanitized summary</button><button type="button" className={quiet} onClick={clear}><X size={14}/> Clear plan</button></>}
+        {eligible&&<><input ref={secondInput} type="file" accept=".json,application/json" aria-label="Import second PostgreSQL EXPLAIN JSON" className="sr-only" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";if(file)void importFile(file,"b");}}/><button type="button" className={quiet} disabled={busy} onClick={()=>secondInput.current?.click()}>{pending==="b"?<Loader2 size={14} className="animate-spin"/>:<GitCompare size={14}/>} {resultB?"Replace Plan B":"Compare a second plan"}</button></>}
+        {result&&<><button type="button" onClick={()=>download(result,resultB?"a":undefined)} className={quiet} aria-describedby="workload-export-note"><ArrowDownToLine size={14}/> {resultB?"Download Plan A sanitized summary":"Download sanitized summary"}</button>{resultB&&<button type="button" onClick={()=>download(resultB,"b")} className={quiet} aria-describedby="workload-export-note"><ArrowDownToLine size={14}/> Download Plan B sanitized summary</button>}{(resultB||pending==="b")&&<button type="button" className={quiet} onClick={clearSecond}><X size={14}/> Clear comparison</button>}<button type="button" className={quiet} onClick={clear}><X size={14}/> {resultB?"Clear both plans":"Clear plan"}</button></>}
         {!activeScope&&<button type="button" className={quiet} onClick={onConnect}><Database size={14}/> Connect / import schema</button>}
         {onAnalysis&&<button type="button" className={`${quiet} sm:ml-auto`} onClick={onAnalysis}>Schema Analysis <ArrowRight size={13}/></button>}
       </div>
-      <p className="mt-2 text-[11px] leading-5 text-ink-muted">One existing PostgreSQL FORMAT JSON plan · ≤256 KiB · ≤{PLAN_MAX_NODES} operators · ≤{PLAN_MAX_DEPTH+1} tree levels. Query text, raw identifiers, literals, filters and parameters are discarded. Do not generate or run a new plan here.</p>
+      <p className="mt-2 text-[11px] leading-5 text-ink-muted">Up to two existing single-plan PostgreSQL FORMAT JSON files · each ≤256 KiB · ≤{PLAN_MAX_NODES} operators · ≤{PLAN_MAX_DEPTH+1} tree levels. Query text, raw identifiers, literals, filters and parameters are discarded. Do not generate or run a new plan here.</p>
       {result&&<p id="workload-export-note" className="mt-1.5 text-[11px] leading-5 text-ink-muted">{result.origin==="imported"?"The sanitized summary includes selected project, store, scan and version IDs/labels, exact matched schema/table/index names and reported metrics. These may be sensitive; review before sharing.":"The synthetic summary contains fictional fixture names and illustrative metrics only, not the selected source. Review before sharing."}</p>}
       {error&&<div role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-xs leading-5 text-ink"><AlertTriangle size={16} className="shrink-0 text-amber-600 dark:text-amber-300"/>{error}</div>}
     </section>
-    {result?<PlanInspector key={revision} report={result}/>:<div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+    {comparison&&resultB&&<div role="group" aria-label="Plan view" className="flex flex-wrap gap-1 rounded-xl border border-line bg-muted/40 p-1.5">
+      {([{ id:"compare", label:"Comparison", icon:GitCompare },{ id:"a",label:"Plan A",icon:FileJson },{ id:"b",label:"Plan B",icon:FileJson }] as const).map(item=><button key={item.id} type="button" aria-pressed={view===item.id} onClick={()=>setView(item.id)} className={`flex min-w-0 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-indigo-500 ${view===item.id?"bg-elevated text-ink shadow-sm ring-1 ring-line":"text-ink-muted hover:text-ink"}`}><item.icon size={14} className={item.id==="a"?"text-sky-600 dark:text-sky-300":item.id==="b"?"text-violet-600 dark:text-violet-300":"text-indigo-600 dark:text-indigo-300"}/>{item.label}</button>)}
+    </div>}
+    {result?(comparison&&resultB&&view==="compare"?<WorkloadComparisonView a={result} b={resultB} comparison={comparison}/>:<PlanInspector key={`${revision}-${view}`} report={view==="b"&&resultB?resultB:result}/>):<div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
       <Card>
         <div className="grid size-12 place-items-center rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"><FileJson size={24}/></div>
         <h3 className="mt-4 text-lg font-bold tracking-tight text-ink">Inspect evidence, not assumptions.</h3>
