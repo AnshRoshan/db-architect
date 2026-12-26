@@ -1,5 +1,6 @@
 import { load as yamlLoad } from "js-yaml";
 import { detectSqlDialect } from "./engines";
+import { PG_DDL_PRODUCER } from "./capture-manifest-contract";
 import {
   SchemaModel,
   EntityModel,
@@ -287,6 +288,7 @@ export function parseSqlDdl(sql: string, database = "imported_db", dialectHint?:
   const dialect: Engine = dialectHint && dialectHint !== "mongodb" ? dialectHint : detectSqlDialect(sql);
   const model = emptyModel("postgres", database);
   model.sourceMetadata.source = `sql-ddl:${dialect}`;
+  if (dialect === "postgres") model.sourceMetadata.captureProducer = { ...PG_DDL_PRODUCER };
   let cleaned = sql.replace(/\/\*[\s\S]*?\*\//g, " ");
   if (dialect === "mysql") cleaned = cleaned.replace(/`/g, '"');
   if (dialect === "sqlite") cleaned = cleaned.replace(/`/g, '"').replace(/\[([A-Za-z0-9_]+)\]/g, '"$1"');

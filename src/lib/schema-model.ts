@@ -6,6 +6,7 @@ import { createHash } from "crypto";
 export const SCHEMA_MODEL_VERSION = "1.0.0";
 
 import type { Engine } from "./engines";
+import type { PG_DDL_PRODUCER } from "./capture-manifest-contract";
 export type { Engine };
 export type EvidenceLevel = "schema" | "statistics" | "workload" | "sample" | "heuristic";
 export type Severity = "critical" | "high" | "medium" | "low" | "info";
@@ -123,6 +124,8 @@ export interface SchemaModel {
   catalog?: SchemaCatalog;
   sourceMetadata: {
     source: string;
+    /** App-reported parser revision, only set by the matching producer. */
+    captureProducer?: typeof PG_DDL_PRODUCER;
     importedAt: string;
     sampleSize?: number | null;
     limitations: string[];
