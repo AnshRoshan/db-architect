@@ -162,7 +162,7 @@ export default function Home() {
             <div className="space-y-1">{keyspaces.map((k) => <div key={k.pattern} className="flex items-center gap-2 rounded-md bg-muted px-2 py-1 text-[11px]"><code className="truncate font-mono text-ink">{k.pattern}</code><span className={`ml-auto flex shrink-0 items-center gap-1 font-semibold ${k.ok ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}><Timer size={10} />{k.ttl}</span></div>)}</div>
           </Bento>
           <Bento className="md:col-span-2" icon={FileDiff} title="Reviewable migrations" text="Dialect-correct scripts with risk classification, online-DDL patterns, static validation and hashes. Nothing auto-executes.">
-            <div className="rounded-lg bg-slate-950 p-2.5 font-mono text-[10.5px] leading-5"><div className="text-emerald-300">+ CREATE INDEX CONCURRENTLY orders_user_idx</div><div className="text-red-300">- DROP INDEX orders_user_id_idx;</div><div className="text-slate-500">-- risk: low · duplicate index</div></div>
+            <div className="rounded-lg bg-slate-950 dark:bg-muted p-2.5 font-mono text-[10.5px] leading-5"><div className="text-emerald-300">+ CREATE INDEX CONCURRENTLY orders_user_idx</div><div className="text-red-300">- DROP INDEX orders_user_id_idx;</div><div className="text-slate-500">-- risk: low · duplicate index</div></div>
           </Bento>
           <Bento className="md:col-span-3" icon={Compass} title="Which database fits?" text="Describe the workload and get a transparent ranking of ten widely used engines, honest watch-outs and polyglot suggestions instead of one database for everything.">
             <div className="flex flex-wrap gap-1.5">{example.ranked.slice(0, 4).map((r, i) => <span key={r.id} className="flex items-center gap-1.5 rounded-lg border border-line bg-muted py-1 pl-1 pr-2 text-[11px] font-semibold text-ink"><EngineBadge engine={r.label} size={20} className="!rounded-md" />{r.label}<span className="font-mono text-ink-muted">{r.score}</span>{i === 0 && <span className="rounded bg-emerald-500/15 px-1 text-[9px] text-emerald-600 dark:text-emerald-300">best fit</span>}</span>)}</div>
@@ -174,9 +174,9 @@ export default function Home() {
       </section>
 
       {/* architecture */}
-      <section id="architecture" className="relative scroll-mt-16 overflow-hidden bg-[#070b14] py-24 text-white">
-        <div className="pointer-events-none absolute -left-40 top-10 h-[520px] w-[520px] rounded-full bg-indigo-600/20 blur-[130px]" />
-        <div className="pointer-events-none absolute -right-40 bottom-0 h-[420px] w-[420px] rounded-full bg-cyan-500/10 blur-[130px]" />
+      <section id="architecture" className="relative scroll-mt-16 overflow-hidden bg-[#070b14] dark:bg-canvas py-24 text-white">
+        <div className="pointer-events-none absolute -left-40 top-10 h-[520px] w-[520px] rounded-full bg-indigo-600/20 blur-[130px] dark:hidden" />
+        <div className="pointer-events-none absolute -right-40 bottom-0 h-[420px] w-[420px] rounded-full bg-cyan-500/10 blur-[130px] dark:hidden" />
         <div className="relative mx-auto max-w-7xl px-5">
           <Reveal className="max-w-3xl"><Eyebrow dark>Architecture</Eyebrow><h2 className="mt-4 text-4xl font-semibold tracking-tight sm:text-[2.6rem]"><WordReveal text="Real systems are not one database with one schema." /></h2><p className="mt-4 text-lg leading-8 text-slate-400">A database has many schemas. A system has many databases. DB Architect models both levels — and everything below is live output of the analyzers on the sample system, not a mock-up.</p></Reveal>
           <Reveal className="mt-12" delay={.1}><ArchitectureShowcase data={showcase} /></Reveal>
@@ -192,12 +192,12 @@ export default function Home() {
             <p className="mt-4 text-lg leading-8 text-ink-muted">Moving between SQL and documents is a modelling decision, not a type conversion. The studio explains each decision, flags lossy conversions, and shows rows turning into target rows or documents.</p>
             <RevealGroup as="ul" className="mt-8 space-y-4" delay={.1}>{[["Embed vs. reference, with reasons", "Owned, bounded children are embedded; growth-prone or shared ones stay separate."], ["Junctions become arrays, arrays become tables", "Many-to-many links, nested objects and arrays are mapped in both directions."], ["Preview with synthetic or consented live data", "Masked, bounded, read-only, never stored — and audit-logged."], ["A runnable ETL script and runbook", "Idempotent batches, validation queries and orphan checks included."]].map(([t, d]) => <RevealItem as="li" key={t} className="flex gap-3"><span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"><Check size={13} strokeWidth={3} /></span><div><div className="font-semibold text-ink">{t}</div><div className="mt-0.5 text-sm text-ink-muted">{d}</div></div></RevealItem>)}</RevealGroup>
           </Reveal>
-          <Reveal delay={.15}><Tilt max={5}><div className="rounded-2xl bg-[#0b1120] p-4 shadow-2xl ring-1 ring-white/10"><TransformShowcase /></div></Tilt></Reveal>
+          <Reveal delay={.15}><Tilt max={5}><div className="rounded-2xl bg-[#0b1120] dark:bg-elevated p-4 shadow-2xl ring-1 ring-white/10"><TransformShowcase /></div></Tilt></Reveal>
         </div>
       </section>
 
       {/* advisor */}
-      <section id="advisor" className="scroll-mt-16 border-y border-line bg-elevated/60 py-24">
+      <section id="advisor" className="scroll-mt-16 border-y border-line bg-elevated/60 dark:bg-canvas py-24">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 lg:grid-cols-[1.1fr_1fr]">
           <Reveal delay={.1}><Tilt max={4} className="surface p-6 shadow-sm"><div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-ink-muted"><Compass size={14} className="text-indigo-500" />Example · massive write-heavy time-series, multi-region</div><div className="mt-5"><AdvisorBars ranked={example.ranked.slice(0, 5)} /></div><div className="surface-muted mt-6 rounded-xl p-4 text-xs leading-5 text-ink-muted">{example.summary}</div></Tilt></Reveal>
           <Reveal>
@@ -220,7 +220,7 @@ export default function Home() {
       </section>
 
       {/* about */}
-      <section id="about" className="scroll-mt-16 border-b border-line bg-elevated/60 py-24">
+      <section id="about" className="scroll-mt-16 border-b border-line bg-elevated/60 dark:bg-canvas py-24">
         <div className="mx-auto max-w-7xl px-5">
           <Reveal className="max-w-3xl">
             <Eyebrow>About</Eyebrow>
@@ -272,7 +272,7 @@ export default function Home() {
       </section>
 
       {/* security */}
-      <section id="security" className="scroll-mt-16 border-y border-line bg-elevated/60 py-24">
+      <section id="security" className="scroll-mt-16 border-y border-line bg-elevated/60 dark:bg-canvas py-24">
         <div className="mx-auto max-w-7xl px-5">
           <Reveal className="max-w-2xl"><Eyebrow>Security &amp; trust</Eyebrow><h2 className="mt-4 text-4xl font-semibold tracking-tight">Your databases are sensitive. We designed for that first.</h2></Reveal>
           <RevealGroup className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{SECURITY.map(([Icon, t, d]) => <RevealItem key={t}><Spotlight className="surface card-hover group h-full p-6"><div className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-500/12 text-emerald-600 ring-1 ring-inset ring-emerald-500/25 transition group-hover:scale-110 dark:text-emerald-400"><Icon size={20} /></div><h3 className="mt-4 font-semibold text-ink">{t}</h3><p className="mt-2 text-sm leading-6 text-ink-muted">{d}</p></Spotlight></RevealItem>)}</RevealGroup>
@@ -286,9 +286,9 @@ export default function Home() {
       </section>
 
       {/* cta */}
-      <section className="relative overflow-hidden bg-[#070b14] px-5 py-28 text-center text-white">
-        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[560px] w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-600/25 blur-[130px]" />
-        <div className="grid-lines pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
+      <section className="relative overflow-hidden bg-[#070b14] dark:bg-canvas px-5 py-28 text-center text-white">
+        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[560px] w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-600/25 blur-[130px] dark:hidden" />
+        <div className="grid-lines pointer-events-none dark:hidden absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
         <Reveal className="relative mx-auto max-w-3xl">
           <div className="mx-auto mb-6 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-xl shadow-indigo-500/30"><Rocket size={24} /></div>
           <h2 className="text-4xl font-semibold tracking-tight sm:text-5xl">See your system the way an architect does.</h2>
@@ -297,7 +297,7 @@ export default function Home() {
         </Reveal>
       </section>
 
-      <footer className="border-t border-white/5 bg-[#070b14] px-5 py-12 text-slate-400">
+      <footer className="border-t border-white/5 bg-[#070b14] dark:bg-canvas px-5 py-12 text-slate-400">
         <div className="mx-auto grid max-w-7xl gap-10 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div><div className="flex items-center gap-2.5 text-white"><span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600"><Database size={17} /></span><span className="font-bold tracking-tight">DB Architect</span></div><p className="mt-3 max-w-xs text-sm leading-6">Database-agnostic architecture intelligence. Deterministic rules first, evidence over guesswork.</p><div className="mt-4 flex gap-2">{ENGINE_LIST.map((e) => <span key={e.id} title={e.label}><EngineBadge engine={e.id} size={28} /></span>)}</div></div>
           {([["Product", [["Features", "#features"], ["Architecture", "#architecture"], ["Transformation Studio", "#transform"], ["Database Advisor", "#advisor"]]], ["Trust", [["About", "#about"], ["Security model", "#security"], ["Roadmap", "#roadmap"], ["Engines", "#engines"]]], ["Get started", [["Open the workspace", "/app"], ["Sign in", "/app"], ["GitHub", REPO_URL]]]] as [string, [string, string][]][]).map(([title, links]) => <div key={title}><div className="text-xs font-bold uppercase tracking-[.16em] text-slate-500">{title}</div><ul className="mt-3 space-y-2 text-sm">{links.map(([l, h]) => <li key={l}>{h.startsWith("/") ? <Link href={h} className="transition hover:text-white">{l}</Link> : h.startsWith("http") ? <a href={h} target="_blank" rel="noreferrer" className="transition hover:text-white">{l}</a> : <a href={h} className="transition hover:text-white">{l}</a>}</li>)}</ul></div>)}

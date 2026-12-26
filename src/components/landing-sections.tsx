@@ -21,7 +21,7 @@ export function LandingNav() {
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 });
   useEffect(() => { const f = () => setScrolled(window.scrollY > 24); f(); window.addEventListener("scroll", f, { passive: true }); return () => window.removeEventListener("scroll", f); }, []);
   return (
-    <header className={`sticky top-0 z-40 border-b transition-all duration-300 ${scrolled ? "border-white/10 bg-[#070b14]/92 shadow-lg shadow-black/20 backdrop-blur-xl" : "border-transparent bg-transparent"}`}>
+    <header className={`sticky top-0 z-40 border-b transition-all duration-300 ${scrolled ? "border-white/10 bg-[#070b14]/92 dark:bg-canvas/95 shadow-lg shadow-black/20 backdrop-blur-xl" : "border-transparent bg-transparent"}`}>
       <motion.div style={{ scaleX: progress }} className="absolute inset-x-0 top-0 h-[2px] origin-left bg-gradient-to-r from-indigo-400 via-violet-400 to-cyan-300" />
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-5">
         <Link href="/" className="flex items-center gap-2.5 text-white"><motion.span whileHover={{ rotate: 12, scale: 1.08 }} className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/30"><Database size={17} /></motion.span><span className="whitespace-nowrap font-bold tracking-tight">DB Architect</span></Link>
@@ -34,7 +34,7 @@ export function LandingNav() {
           <button onClick={() => setOpen((v) => !v)} className="rounded-lg p-2 text-slate-300 lg:hidden" aria-label="Menu" aria-expanded={open}>{open ? <X size={20} /> : <Menu size={20} />}</button>
         </div>
       </div>
-      <AnimatePresence>{open && <motion.nav initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-white/10 bg-[#070b14] lg:hidden"><div className="flex flex-col p-3">{NAV.map(([l, h]) => <a key={l} href={h} onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-white/5">{l}</a>)}<Link href="/app" className="rounded-lg px-3 py-2.5 text-sm text-slate-300">Sign in</Link></div></motion.nav>}</AnimatePresence>
+      <AnimatePresence>{open && <motion.nav initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-white/10 bg-[#070b14] dark:bg-canvas lg:hidden"><div className="flex flex-col p-3">{NAV.map(([l, h]) => <a key={l} href={h} onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-white/5">{l}</a>)}<Link href="/app" className="rounded-lg px-3 py-2.5 text-sm text-slate-300">Sign in</Link></div></motion.nav>}</AnimatePresence>
     </header>
   );
 }
@@ -44,8 +44,8 @@ const rise = { hidden: { opacity: 0, y: 28 }, show: { opacity: 1, y: 0, transiti
 export function Hero() {
   const reduce = useReducedMotion();
   return (
-    <section className="relative -mt-16 overflow-hidden bg-[#070b14] pt-16 text-white">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+    <section className="relative -mt-16 overflow-hidden bg-[#070b14] dark:bg-canvas pt-16 text-white">
+      <div className="pointer-events-none absolute inset-0 overflow-hidden dark:hidden">
         <div className="aurora absolute -top-40 left-[8%] h-[640px] w-[640px] rounded-full bg-indigo-600/25 blur-[110px]" />
         <div className="aurora-2 absolute -bottom-52 right-[-10%] h-[560px] w-[560px] rounded-full bg-violet-600/20 blur-[120px]" />
         <div className="absolute left-1/2 top-1/3 h-[400px] w-[400px] -translate-x-1/2 rounded-full bg-cyan-500/10 blur-[120px]" />
@@ -218,11 +218,11 @@ export function ArchitectureShowcase({ data }: { data: ShowcaseData }) {
     : [[String(data.stores.length), "datastores"], [String(new Set(data.stores.map((s) => s.engine)).size), "engines"], [String(data.links), "inferred links"], [String(data.score), "architecture score"]];
   return (
     <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_1fr]">
-      <div className="gradient-border relative rounded-2xl border border-white/10 bg-slate-900/60 p-4 shadow-2xl shadow-black/40 backdrop-blur">
+      <div className="gradient-border relative rounded-2xl border border-white/10 bg-slate-900/60 dark:bg-elevated p-4 shadow-2xl shadow-black/40 backdrop-blur">
         <div className="flex flex-wrap gap-1 rounded-xl bg-white/5 p-1" role="tablist" aria-label="Architecture examples">
           {tabs.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} className={`relative flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition ${tab === t.id ? "text-white" : "text-slate-400 hover:text-slate-200"}`}>{tab === t.id && <motion.span layoutId="arch-showcase-tab" className="absolute inset-0 rounded-lg bg-indigo-500/80" transition={{ type: "spring", stiffness: 380, damping: 32 }} />}<t.icon size={14} className="relative" /><span className="relative">{t.label}</span></button>)}
         </div>
-        <div className="grid-lines mt-3 overflow-hidden rounded-xl bg-[#0b1120]">
+        <div className="grid-lines mt-3 overflow-hidden rounded-xl bg-[#0b1120] dark:bg-muted">
           <AnimatePresence mode="wait">
             <motion.div key={tab} initial={{ opacity: 0, scale: .97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.02 }} transition={{ duration: .3 }}>{tab === "schemas" ? <SchemaWheel data={data.schemas} /> : <SystemMap data={data} />}</motion.div>
           </AnimatePresence>
@@ -255,7 +255,7 @@ export function TransformShowcase() {
   const order = ROWS[idx]; const items = ITEMS.filter((it) => it[0] === order[0]);
   return (
     <div className="grid gap-3 sm:grid-cols-[1fr_auto_1.1fr] sm:items-stretch">
-      <div className="rounded-xl border border-white/10 bg-slate-900 p-4 font-mono text-[11px] leading-5 text-slate-300">
+      <div className="rounded-xl border border-white/10 bg-slate-900 dark:bg-elevated p-4 font-mono text-[11px] leading-5 text-slate-300">
         <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-500"><EngineBadge engine="mysql" size={20} className="!rounded-md" />MySQL rows</div>
         <div className="text-sky-300">orders</div>
         <div className="text-slate-500">id | customer_id | status</div>
@@ -267,7 +267,7 @@ export function TransformShowcase() {
       <div className="flex items-center justify-center">
         <motion.div animate={reduce ? {} : { x: [0, 6, 0] }} transition={{ repeat: Infinity, duration: 1.6, ease: "easeInOut" }} className="rotate-90 rounded-full border border-indigo-400/30 bg-indigo-500/10 p-2 text-indigo-300 sm:rotate-0"><ArrowRight size={18} /></motion.div>
       </div>
-      <div className="rounded-xl border border-indigo-400/30 bg-slate-900 p-4 font-mono text-[11px] leading-5 text-slate-300">
+      <div className="rounded-xl border border-indigo-400/30 bg-slate-900 dark:bg-elevated p-4 font-mono text-[11px] leading-5 text-slate-300">
         <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-indigo-300"><EngineBadge engine="mongodb" size={20} className="!rounded-md" />MongoDB document</div>
         <AnimatePresence mode="wait">
           <motion.pre key={order[0]} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: .3 }} className="whitespace-pre-wrap">{`{ `}<span className="text-emerald-300">&quot;_id&quot;</span>{`: ${order[0]},\n  `}<span className="text-emerald-300">&quot;customerId&quot;</span>{`: ${order[1]},\n  `}<span className="text-emerald-300">&quot;status&quot;</span>{`: "${order[2]}",\n  `}<span className="text-indigo-300">&quot;orderItems&quot;</span>{`: [\n${items.map((it) => `    { "sku": "${it[1]}", "qty": ${it[2]} }`).join(",\n")}\n  ] }`}</motion.pre>

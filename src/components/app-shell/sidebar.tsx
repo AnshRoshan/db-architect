@@ -17,7 +17,7 @@ export default function Sidebar({ items, sections, active, onNavigate, collapsed
 }) {
   const byId = new Map(items.map((i) => [i.id, i]));
   return (
-    <aside className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-[#0c1322] text-white transition-[width,transform] duration-300 ease-[cubic-bezier(.2,.8,.2,1)] dark:border-r dark:border-white/5 dark:bg-[#070b14] lg:translate-x-0 ${collapsed ? "w-[76px]" : "w-[252px]"} ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
+    <aside className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-[#0c1322] text-white transition-[width,transform] duration-300 ease-[cubic-bezier(.2,.8,.2,1)] dark:border-r dark:border-white/5 dark:bg-elevated lg:translate-x-0 ${collapsed ? "w-[76px]" : "w-[252px]"} ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}>
       {/* brand */}
       <div className={`flex h-[68px] shrink-0 items-center gap-3 border-b border-white/[.06] ${collapsed ? "justify-center px-2" : "px-4"}`}>
         <Link href="/" title="DB Architect home" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-950/50"><Database size={18} /></Link>
