@@ -1,0 +1,46 @@
+{
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/run-results/v6.json",
+    "dbt_version": "1.11.6",
+    "generated_at": "2026-01-02T03:04:05.123456Z",
+    "invocation_id": "60000000-0000-4000-8000-000000000006"
+  },
+  "results": [
+    {
+      "unique_id": "test.shop.orders_not_null.1",
+      "status": "pass"
+    },
+    {
+      "unique_id": "test.shop.orders_unique.2",
+      "status": "fail"
+    },
+    {
+      "unique_id": "test.shop.users_warn.3",
+      "status": "warn"
+    },
+    {
+      "unique_id": "test.shop.users_error.4",
+      "status": "error"
+    },
+    {
+      "unique_id": "test.shop.users_skipped.5",
+      "status": "skipped"
+    },
+    {
+      "unique_id": "test.shop.not_captured.6",
+      "status": "fail"
+    },
+    {
+      "unique_id": "test.shop.multi_relation.7",
+      "status": "fail"
+    },
+    {
+      "unique_id": "model.shop.orders",
+      "status": "success"
+    },
+    {
+      "unique_id": "unit_test.shop.orders",
+      "status": "success"
+    }
+  ]
+}

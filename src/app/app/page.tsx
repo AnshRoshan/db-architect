@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowRightLeft, Workflow, Compass, ListChecks, Bot, Cable, CheckCircle2, ChevronDown, Database, FileDiff, FileText, FolderKanban, GitCompareArrows, Gauge, History, LayoutDashboard, Loader2, LogOut, Menu, MessageSquare, Network, Plus, ScanSearch, Settings2, ShieldCheck, Sparkles, TableProperties, Wand2, X, XCircle } from "lucide-react";
+import { Activity, ArrowRightLeft, Workflow, Compass, ListChecks, Bot, Cable, CheckCircle2, ChevronDown, Database, FileDiff, FileText, FolderKanban, GitCompareArrows, Gauge, FlaskConical, History, LayoutDashboard, Loader2, LogOut, Menu, MessageSquare, Network, Plus, ScanSearch, Settings2, ShieldCheck, Sparkles, TableProperties, Wand2, X, XCircle } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import AuthScreen from "@/components/auth-screen";
 import ExplorerView from "@/components/views/explorer-view";
@@ -9,6 +9,8 @@ import AnalysisView from "@/components/views/analysis-view";
 import AssistantView from "@/components/views/assistant-view";
 import AskDataView from "@/components/views/ask-data-view";
 import WorkloadView from "@/components/views/workload-view";
+import QualityEvidenceView from "@/components/views/quality-evidence-view";
+import type { QualityScope } from "@/lib/dbt-quality-evidence";
 import MigrationImpactView from "@/components/views/migration-impact-view";
 import { impactReviewMatchesSelection, type MigrationImpactReview } from "@/lib/migration-impact";
 import { selectedWorkloadSnapshot } from "@/lib/workload-plan";
@@ -36,15 +38,15 @@ import RoadmapPanel from "@/components/roadmap-panel";
 import { engineLabel } from "@/lib/engines";
 import { selectedAskSnapshot } from "@/lib/ask-data";
 import { analyzeDependencyImpact, impactScopeKey, selectedImpactSnapshot } from "@/lib/dependency-impact";
-import type { CaptureSelection } from "@/lib/capture-manifest-contract";
+import { manifestMatchesSelection, type CaptureSelection } from "@/lib/capture-manifest-contract";
 import { FIXTURE_ECOMMERCE_SQL, FIXTURE_SAAS_YAML, FIXTURE_MONGO_JSON, FIXTURE_MYSQL_SQL } from "@/lib/fixtures";
 
 import { normFinding, type ModelT, type ScanRow } from "@/components/views/types";
 
-const NAV = ["Dashboard", "Architecture", "Connect", "Explorer", "Diagram", "Analysis", "Workload Plans", "Ask Data", "Redesign", "Transform", "Advisor", "Diff & Migrate", "AI Handoff", "Reports", "AI Assistant", "History", "Roadmap", "Settings"] as const;
+const NAV = ["Dashboard", "Architecture", "Connect", "Explorer", "Diagram", "Analysis", "Workload Plans", "Quality Evidence", "Ask Data", "Redesign", "Transform", "Advisor", "Diff & Migrate", "AI Handoff", "Reports", "AI Assistant", "History", "Roadmap", "Settings"] as const;
 type View = (typeof NAV)[number];
 const viewSlug = (v: string) => v.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
-const NAV_ICONS: Record<View, typeof LayoutDashboard> = { Dashboard: LayoutDashboard, Architecture: Workflow, Connect: Cable, Explorer: TableProperties, Diagram: Network, Analysis: ScanSearch, "Workload Plans":Gauge, "Ask Data": MessageSquare, Redesign: Wand2, Transform: ArrowRightLeft, Advisor: Compass, "Diff & Migrate": FileDiff, "AI Handoff": Sparkles, Reports: FileText, "AI Assistant": Bot, History, Roadmap: ListChecks, Settings: Settings2 };
+const NAV_ICONS: Record<View, typeof LayoutDashboard> = { Dashboard: LayoutDashboard, Architecture: Workflow, Connect: Cable, Explorer: TableProperties, Diagram: Network, Analysis: ScanSearch, "Workload Plans":Gauge, "Quality Evidence":FlaskConical, "Ask Data": MessageSquare, Redesign: Wand2, Transform: ArrowRightLeft, Advisor: Compass, "Diff & Migrate": FileDiff, "AI Handoff": Sparkles, Reports: FileText, "AI Assistant": Bot, History, Roadmap: ListChecks, Settings: Settings2 };
 const SEV_COLOR: Record<string, string> = { critical: "bg-red-600", high: "bg-orange-500", medium: "bg-amber-500", low: "bg-sky-600", info: "bg-muted0" };
 
 /* ── authenticated application shell ───────────────────── */
@@ -186,6 +188,18 @@ export default function DBArchitect() {
       projectId,storeId:detail.scan.dataStoreId,scanId:detail.scan.id,versionId:detail.version.id,
       engine:"postgres",terminalStatus:detail.scan.status
     }:null;
+  // Quality evidence uses the already matched current attached PG capture and
+  // the receipt's app-recorded chronology only; not presumed source freshness.
+  const chosenReceipt=detail?.captureManifest;
+  const qualityReceipt=manifestMatchesSelection(chosenReceipt,captureReceiptSelection)?chosenReceipt:null;
+  const qualityScope:QualityScope|null=workloadDetail?.version&&workloadScope&&
+    (workloadDetail.scan.status==="completed"||workloadDetail.scan.status==="partial")?{
+    projectId:workloadScope.projectId,storeId:workloadScope.storeId,scanId:workloadScope.scanId,versionId:workloadScope.versionId,
+    versionOrdinal:workloadDetail.version.version,engine:"postgres",terminalStatus:workloadDetail.scan.status,
+    captureRecordedAt:qualityReceipt?.scope.versionRecordedAt??qualityReceipt?.scope.scanFinishedAt??null,
+    captureTimeKind:qualityReceipt?.scope.versionRecordedAt?"version_recorded":qualityReceipt?.scope.scanFinishedAt?"scan_finished":null,
+    captureReceiptSha256:qualityReceipt?.sha256??null
+  }:null;
   const explorerKey=impactScope?impactScopeKey(impactScope):JSON.stringify([projectId,scanId,askDetail?.version?.id??null]);
   const currentTarget=review && review.scope===captureKey && detail ? reviewTarget(findings,links,review.target.findingId) : null;
   const activeReview=review && currentTarget?.entityId===review.target.entityId ? review : null;
@@ -234,7 +248,7 @@ export default function DBArchitect() {
     row?.storeEngine && row.storeEngine !== row.engine && detail ? `Historical ${engineLabel(row.engine)} capture; the datastore is currently ${engineLabel(row.storeEngine)}. Features requiring the current datastore engine remain unavailable.` : null;
   const NAV_SECTIONS: NavSection[] = [
     { title: "Overview", ids: ["Dashboard", "Architecture", "Connect"] },
-    { title: "Understand", ids: ["Explorer", "Diagram", "Analysis", "Workload Plans", "Ask Data"] },
+    { title: "Understand", ids: ["Explorer", "Diagram", "Analysis", "Workload Plans", "Quality Evidence", "Ask Data"] },
     { title: "Decide", ids: ["Redesign", "Transform", "Advisor", "Diff & Migrate"] },
     { title: "Share", ids: ["AI Handoff", "Reports", "AI Assistant", "History"] },
     { title: "Workspace", ids: ["Roadmap", "Settings"] },
@@ -242,7 +256,7 @@ export default function DBArchitect() {
   const navItems: NavItem[] = NAV.map((n) => ({
     id: n, label: n, icon: NAV_ICONS[n],
     badge: n === "Analysis" ? activeFindings.length || undefined : undefined,
-    isNew: n === "Redesign" || n === "AI Handoff" || n === "Ask Data" || n === "Workload Plans",
+    isNew: n === "Redesign" || n === "AI Handoff" || n === "Ask Data" || n === "Workload Plans" || n === "Quality Evidence",
   }));
   const paletteItems: PaletteItem[] = [
     ...NAV.map((n) => ({ id: `nav-${n}`, label: n, group: "Go to", icon: NAV_ICONS[n], run: () => go(n) })),
@@ -302,6 +316,7 @@ export default function DBArchitect() {
           {view === "Advisor" && <AdvisorPanel key={selectedKey} model={model} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} />}
           {view === "Roadmap" && <RoadmapPanel />}
           {view === "Workload Plans" && <WorkloadView key={`${projectId}:${scanId}:${workloadScope?.storeId??"pending"}:${workloadScope?.versionId??"pending"}`} model={workloadDetail?.version?.model??null} scope={workloadScope} onConnect={()=>go("Connect")} onAnalysis={()=>go("Analysis")} />}
+          {view === "Quality Evidence" && <QualityEvidenceView key={selectedKey} model={workloadDetail?.version?.model??null} scope={qualityScope} display={workloadScope} />}
           {view === "Ask Data" && <AskDataView key={`${projectId}:${scanId}:${askDetail?.version?.id ?? "pending"}`} model={askDetail?.version?.model ?? null} scope={askScope} onConnect={() => go("Connect")} />}
           {view === "Diagram" && <DiagramStudio key={selectedKey} model={model} stored={detail?.layout?.layout ?? null} scanId={scanId} onToast={notify} />}
           {view === "Analysis" && <AnalysisView key={`${selectedKey}:${exactIntent?.kind==="finding"?exactIntent.serial:"default"}`} findings={findings} scanId={scanId} canReview={project?.role === "architect" || project?.role === "admin" || project?.role === "owner"} onStatusChanged={reload} onWorkload={()=>go("Workload Plans")} initialFindingId={exactIntent?.kind==="finding"?exactIntent.id:undefined} entityLinks={links} canInspectImpact={!!impactScope} onOpenEntity={openEntity} guideFindingId={activeReview?.target.findingId} findingAcknowledged={activeReview?.findingRead} onAcknowledgeFinding={id=>advanceReview("finding",id)} />}
@@ -326,6 +341,7 @@ function viewSubtitle(view: View, model: ModelT | null, label?: string) {
   if (view === "Dashboard") return "Workspace health, recent scans and the next useful action.";
   if (view === "Architecture") return "Every datastore in the system, the schemas inside each one, and what crosses between them.";
   if (view === "Workload Plans") return "Inspect a local PostgreSQL EXPLAIN JSON artifact, bind captured objects and review bounded plan signals.";
+  if (view === "Quality Evidence") return "Review paired local dbt artifacts and reported test statuses against exact captured objects.";
   if (view === "Ask Data") return "Ask captured metadata, prepare review-only SQL, and practice on an isolated synthetic fixture.";
   if (view === "Connect") return "Import a dump or introspect read-only: PostgreSQL (every schema), MySQL, MongoDB or Redis.";
   if (view === "Redesign") return "Feed product requirements to get a deterministic gap analysis, target architecture, DDL/RLS/partitioning and cutover roadmap.";

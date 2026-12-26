@@ -1,0 +1,151 @@
+{
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+    "dbt_version": "1.11.6",
+    "generated_at": "2026-01-02T03:04:05.123456Z",
+    "invocation_id": "60000000-0000-4000-8000-000000000006",
+    "adapter_type": "postgres"
+  },
+  "nodes": {
+    "model.shop.orders": {
+      "resource_type": "model",
+      "unique_id": "model.shop.orders",
+      "database": "commerce_core",
+      "schema": "sales",
+      "alias": "orders",
+      "config": {
+        "materialized": "incremental",
+        "enabled": true
+      }
+    },
+    "model.shop.not_captured": {
+      "resource_type": "model",
+      "unique_id": "model.shop.not_captured",
+      "database": "commerce_core",
+      "schema": "sales",
+      "alias": "not_captured",
+      "config": {
+        "materialized": "table",
+        "enabled": true
+      }
+    },
+    "test.shop.orders_not_null.1": {
+      "resource_type": "test",
+      "unique_id": "test.shop.orders_not_null.1",
+      "depends_on": {
+        "nodes": [
+          "model.shop.orders"
+        ]
+      },
+      "config": {
+        "enabled": true
+      },
+      "attached_node": "model.shop.orders"
+    },
+    "test.shop.orders_unique.2": {
+      "resource_type": "test",
+      "unique_id": "test.shop.orders_unique.2",
+      "depends_on": {
+        "nodes": [
+          "model.shop.orders"
+        ]
+      },
+      "config": {
+        "enabled": true
+      },
+      "attached_node": "model.shop.orders"
+    },
+    "test.shop.users_warn.3": {
+      "resource_type": "test",
+      "unique_id": "test.shop.users_warn.3",
+      "depends_on": {
+        "nodes": [
+          "source.shop.auth.users"
+        ]
+      },
+      "config": {
+        "enabled": true
+      },
+      "attached_node": "source.shop.auth.users"
+    },
+    "test.shop.users_error.4": {
+      "resource_type": "test",
+      "unique_id": "test.shop.users_error.4",
+      "depends_on": {
+        "nodes": [
+          "source.shop.auth.users"
+        ]
+      },
+      "config": {
+        "enabled": true
+      },
+      "attached_node": "source.shop.auth.users"
+    },
+    "test.shop.users_skipped.5": {
+      "resource_type": "test",
+      "unique_id": "test.shop.users_skipped.5",
+      "depends_on": {
+        "nodes": [
+          "source.shop.auth.users"
+        ]
+      },
+      "config": {
+        "enabled": true
+      },
+      "attached_node": "source.shop.auth.users"
+    },
+    "test.shop.not_captured.6": {
+      "resource_type": "test",
+      "unique_id": "test.shop.not_captured.6",
+      "depends_on": {
+        "nodes": [
+          "model.shop.not_captured"
+        ]
+      },
+      "config": {
+        "enabled": true
+      },
+      "attached_node": "model.shop.not_captured"
+    },
+    "test.shop.multi_relation.7": {
+      "resource_type": "test",
+      "unique_id": "test.shop.multi_relation.7",
+      "depends_on": {
+        "nodes": [
+          "model.shop.orders",
+          "source.shop.auth.users"
+        ]
+      },
+      "config": {
+        "enabled": true
+      },
+      "attached_node": "model.shop.orders"
+    },
+    "test.shop.not_reported.8": {
+      "resource_type": "test",
+      "unique_id": "test.shop.not_reported.8",
+      "depends_on": {
+        "nodes": [
+          "model.shop.orders"
+        ]
+      },
+      "config": {
+        "enabled": true
+      },
+      "attached_node": "model.shop.orders"
+    },
+    "unit_test.shop.orders": {
+      "resource_type": "unit_test",
+      "unique_id": "unit_test.shop.orders"
+    }
+  },
+  "sources": {
+    "source.shop.auth.users": {
+      "resource_type": "source",
+      "unique_id": "source.shop.auth.users",
+      "database": "commerce_core",
+      "schema": "auth",
+      "identifier": "users"
+    }
+  }
+}
