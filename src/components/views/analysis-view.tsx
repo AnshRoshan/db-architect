@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, ClipboardCheck, Eye, FlaskConical, Gauge, Layers, ScanSearch, ShieldQuestion, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ClipboardCheck, Eye, FlaskConical, Gauge, Layers, ScanSearch, ShieldQuestion, X } from "lucide-react";
 import { Card, Chip, EmptyState, SEVERITY, SEVERITY_ORDER, SearchInput, Segmented, SeverityBar, SeverityChip, StatusChip, sev } from "@/components/ui";
 import type { Finding } from "./types";
 
@@ -16,7 +16,7 @@ const EVIDENCE: Record<string, { label: string; hint: string }> = {
   heuristic: { label: "Heuristic", hint: "Pattern-based, unproven at runtime" },
 };
 
-export default function AnalysisView({ findings, scanId, canReview, onStatusChanged }: { findings: Finding[]; scanId: string; canReview: boolean; onStatusChanged: () => void }) {
+export default function AnalysisView({ findings, scanId, canReview, onStatusChanged,onWorkload }: { onWorkload?:()=>void; findings: Finding[]; scanId: string; canReview: boolean; onStatusChanged: () => void }) {
   const [q, setQ] = useState("");
   const [sevFilter, setSevFilter] = useState<Set<string>>(new Set());
   const [cat, setCat] = useState("all");
@@ -75,6 +75,7 @@ export default function AnalysisView({ findings, scanId, canReview, onStatusChan
           <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">How to read confidence</div>
           <div className="mt-3 space-y-2">{Object.entries(EVIDENCE).map(([k, v]) => <div key={k} className="flex items-center gap-2 text-xs"><Chip className={k === "heuristic" ? "bg-violet-500/12 text-violet-700 ring-violet-500/25 dark:text-violet-300" : "bg-muted text-ink ring-line"}>{v.label}</Chip><span className="text-ink-muted">{v.hint}</span><span className="ml-auto tabular-nums text-ink-muted">{findings.filter((f) => f.evidenceLevel === k).length}</span></div>)}</div>
           <p className="mt-3 text-[11px] leading-5 text-ink-muted">Findings marked <b className="text-ink">needs workload</b> are schema signals only — validate them against real query statistics before acting.</p>
+          {onWorkload&&<button type="button" onClick={onWorkload} className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:underline dark:text-indigo-300">Inspect an existing PostgreSQL plan <ArrowRight size={13}/></button>}
         </Card>
       </div>
 

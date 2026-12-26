@@ -18,6 +18,8 @@ Every schema. Every datastore. One architecture.
 
 **Ask Data / DataTalker:** a native workspace for asking captured-schema questions, preparing review-only SQL and practising on a small independent synthetic dataset. Captured-schema and synthetic practice modes never execute SQL. An optional, default-off **PostgreSQL live COUNT pilot** requires a separate dedicated connection, deployment-approved source, current admin permissions and explicit one-use review/consent. No provider is called and no count values or source rows are stored by Ask Data. Open **Ask Data** in the workspace's Understand section. [Pilot setup and limitations](docs/ASK_DATA_LIVE.md).
 
+**Workload Plans:** inspect an existing PostgreSQL EXPLAIN JSON artifact locally, bind qualified relation names to the selected captured version, compare estimated and reported actual counters, and review conservative diagnostic signals. Raw plans, SQL, filters and parameters are not retained or sent to a server; no execution or automatic index advice. [Offline plan diagnostics](docs/WORKLOAD_PLANS.md).
+
 ## About
 
 DB Architect turns the **actual structure** of your databases into engineering
@@ -383,7 +385,7 @@ Known limitations are documented rather than hidden — see
 | 5 | Redis key-model analysis | Shipped |
 | 6 | Multi-schema PostgreSQL + multi-store architecture | Shipped |
 | 7 | SQL Server support | Next |
-| 8 | Workload evidence ingestion (`pg_stat_statements`, slow logs, explain, Mongo profiler) | Next |
+| 8 | Offline PostgreSQL EXPLAIN JSON diagnostics; broader workload ingestion next | In progress |
 | 9 | Background job queue and workers for async, cancellable, retried scans | Next |
 | 10 | CI/CD drift detection and PR comments | Planned |
 
