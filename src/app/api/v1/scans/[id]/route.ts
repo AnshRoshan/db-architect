@@ -5,6 +5,8 @@ import { databaseConnections, schemaScans } from "@/db/schema";
 import { apiError, requireScan } from "@/lib/auth";
 import { readLiveConfig, scanBinding, MAX_SCAN_AGE_MS } from "@/lib/ask-data-live-policy";
 import { getScanDetail } from "@/lib/scan";
+import { safeRenderedDiagram } from "@/lib/diagram";
+import type { SchemaModel } from "@/lib/schema-model";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       liveCountReady=!!conn&&conn.purpose==="ask_data_count"&&conn.projectId===scan.projectId&&conn.secretRef===config.target.credentialRef&&
         conn.status!=="revoked"&&scanBinding(config.target,conn)===liveAnalysisBinding;
     }
-    return NextResponse.json({...detail,scan:{...scan,liveCountReady}});
+    // Historical persisted SVG is never returned as trusted export content.
+    // Project only a validated layout and fresh SVG; leave stored rows intact.
+    const diagram = detail.version && detail.layout
+      ? safeRenderedDiagram(detail.version.model as unknown as SchemaModel, detail.layout.layout) : null;
+    const layout = diagram && detail.layout ? { ...detail.layout, ...diagram } : null;
+    return NextResponse.json({...detail,layout,scan:{...scan,liveCountReady}});
   } catch (e) {
     return apiError(e);
   }
