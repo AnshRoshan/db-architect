@@ -50,6 +50,13 @@ workspace, session and finding data — not your rows.
 - **Password storage.** User passwords are hashed with scrypt. Session tokens are
   256-bit random values, stored only as SHA-256 hashes, and issued as HTTP-only
   cookies.
+- **Request admission.** Unsafe API body methods require JSON. Ambient-cookie
+  browser mutations require same-origin request evidence; native protected
+  clients can send an explicit bearer session, whose validity and project
+  permissions are still independently verified by the route. Public auth
+  actions never trust a token-shaped header as origin proof. The client
+  transports its own token only to its own API origin, without following
+  redirects for auto-injected credentials.
 - **Tenant isolation.** Every query is scoped to the caller's organisation and
   project. RBAC (`owner`, `admin`, `architect`, `developer`, `viewer`) is
   enforced server-side on every request.
@@ -95,6 +102,18 @@ It creates a disposable loopback application metadata database, fictional URI
 markers and a TCP sentinel proving that offline create/rotate and malformed
 legacy requests do not connect to a Mongo source. It checks Connect UI, API,
 stored metadata/audit and application-log redaction, then removes the fixture.
+
+## Request admission verification
+
+The production request-admission regression uses a disposable loopback
+application metadata database and local Chromium. It never connects to a
+customer database, a provider or an external browser destination. After the
+normal checks and production build, run:
+
+```sh
+REQUEST_ADMISSION_PG_ROOT=/path/to/local/postgres \
+CHROMIUM_EXECUTABLE=/path/to/chromium node e2e/request-admission.e2e.mjs
+```
 
 ## Known limitations
 

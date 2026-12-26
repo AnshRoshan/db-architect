@@ -55,22 +55,41 @@ export function installFetchInterceptor() {
 
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const isApi = url.includes("/api/");
-    const token = getToken();
+    // Resolve relative inputs as the browser does (including a document base
+    // URL). Only send this application's token to its own API origin/path.
+    let target: URL | null = null;
+    try { target = new URL(url, document.baseURI); } catch { /* invalid input is handled by fetch */ }
+    const isApi = target !== null && target.origin === window.location.origin && target.pathname.startsWith("/api/");
+    const token = isApi ? getToken() : null;
     let nextInit = init;
-
-    if (isApi && token) {
-      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-      if (!headers.has("authorization")) headers.set("authorization", `Bearer ${token}`);
-      if (!headers.has("x-dba-session")) headers.set("x-dba-session", token);
-      nextInit = { ...(init ?? {}), headers };
+    const headers = isApi ? new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)) : null;
+    const callerCredential = !!headers && (headers.has("authorization") || headers.has("x-dba-session"));
+    // Respect a caller's explicit credential; never mix two principals.
+    if (headers && token && !callerCredential) {
+      headers.set("authorization", `Bearer ${token}`);
+      headers.set("x-dba-session", token);
+      // Fetch can forward custom headers on a redirect. App API calls do
+      // not need redirects; keep an auto-injected token on its origin.
+      nextInit = { ...(init ?? {}), headers, redirect: "error" };
     }
 
     const response = await original(input, nextInit);
-    const isAuthGet = /\/api\/v1\/auth(\?|$)/.test(url) && !(init?.method);
-    if (isAuthGet && response.status === 401) {
-      clearToken();
-      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const isAuthGet = isApi && target?.pathname === "/api/v1/auth" && method === "GET";
+    if (isAuthGet && response.status === 401 && !callerCredential && !response.redirected && getToken() === token) {
+      // A late response for an older session, a caller's different token, or
+      // a redirected auth request must not clear the current app session.
+      let authResponse = !response.url;
+      if (response.url) {
+        try {
+          const received = new URL(response.url);
+          authResponse = received.origin === window.location.origin && received.pathname === "/api/v1/auth";
+        } catch { /* unknown destination, keep the session */ }
+      }
+      if (authResponse) {
+        clearToken();
+        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      }
     }
     return response;
   };
