@@ -8,6 +8,7 @@ import { Engine, engineLabel, namespaceLabel, parseEngine } from "@/lib/engines"
 import { sanitizeDbError } from "@/lib/introspection";
 import { persistScan } from "@/lib/scan";
 import { decryptCredentials } from "@/lib/secrets";
+import { mongoCredentials, mongoPublicError } from "@/lib/mongo-privacy";
 import { audit } from "@/lib/server";
 import { readLiveConfig, approvedCredentials, scanBinding, LiveCountError, denied, hasExplicitLiveSession } from "@/lib/ask-data-live-policy";
 import { approvedScanPool } from "@/lib/ask-data-live-postgres";
@@ -61,7 +62,7 @@ export async function POST(req: Request) {
         creds=decryptCredentials<Record<string,unknown>>(rows[0].secretCiphertext);
         approved={target,creds:approvedCredentials(target,rows[0],creds)};
         binding=scanBinding(target,rows[0]);
-      } else creds=decryptCredentials<Record<string,unknown>>(rows[0].secretCiphertext);
+      } else creds=engine==="mongodb"?mongoCredentials(rows[0].secretCiphertext):decryptCredentials<Record<string,unknown>>(rows[0].secretCiphertext);
       // Which schemas to scan can be changed per scan without re-entering credentials.
       if (typeof body.schemaSelection === "string") {
         creds.schemaSelection = body.schemaSelection;
@@ -80,7 +81,7 @@ export async function POST(req: Request) {
         : await getAdapter(engine).introspect(creds, { sampleSize: Number(body.sampleSize ?? 200) });
     } catch (e) {
       // connection / permission problems are the caller's to fix — report them plainly
-      return NextResponse.json({ error: approved ? "Approved source metadata scan failed." : sanitizeDbError(e) }, { status: 502 });
+      return NextResponse.json({ error: approved ? "Approved source metadata scan failed." : engine === "mongodb" ? mongoPublicError(e) : sanitizeDbError(e) }, { status: 502 });
     }
     const ns = model.namespaces.length;
     const label = `Live ${engineLabel(engine)} scan${ns > 1 ? ` · ${ns} ${namespaceLabel(engine, true)}` : ""}`;

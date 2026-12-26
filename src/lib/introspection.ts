@@ -1,4 +1,6 @@
 import { Pool, Client } from "pg";
+import { mongoPublicError, mongoPublicMetadata, withMongoClient } from "./mongo-privacy";
+export { validateMongoUri } from "./mongo-privacy";
 import { SchemaModel, emptyModel, entityId, fieldId, indexId, constraintId } from "./schema-model";
 import type { Row } from "./transform";
 import { sanitizeValue } from "./transform";
@@ -36,7 +38,7 @@ export function validateHost(host: string): { ok: boolean; reason?: string } {
 }
 
 export function maskConnection(engine: string, host: string | null, database: string | null, username: string | null): string {
-  if (engine === "mongodb") return `mongodb://***@${host ?? "?"}:${"***"}/${database ?? ""}`;
+  if (engine === "mongodb") return mongoPublicMetadata().maskedConnection;
   if (engine === "mysql") return `mysql://${username ?? "?"}:***@${host ?? "?"}/${database ?? ""}`;
   if (engine === "redis") return `redis://${username ? `${username}:` : ""}***@${host ?? "?"}/${database ?? "0"}`;
   return `postgresql://${username ?? "?"}:***@${host ?? "?"}/${database ?? ""}`;
@@ -90,40 +92,21 @@ export interface MongoConnConfig {
   collections?: string[];
 }
 
-export function validateMongoUri(uri: string): { ok: boolean; reason?: string } {
-  if (!uri.startsWith("mongodb://") && !uri.startsWith("mongodb+srv://"))
-    return { ok: false, reason: "URI must start with mongodb:// or mongodb+srv://" };
-  if (uri.includes("@") === false && uri.includes("localhost") === false && uri.includes("127.0.0.1") === false) {
-    // allow Atlas without explicit @ check? keep permissive
-  }
-  if (uri.length > 2000) return { ok: false, reason: "URI too long" };
-  return { ok: true };
-}
-
 export async function testMongoConnection(cfg: MongoConnConfig): Promise<{ ok: boolean; collections?: number; latencyMs: number; error?: string }> {
   const t0 = Date.now();
-  const v = validateMongoUri(cfg.uri);
-  if (!v.ok) return { ok: false, latencyMs: 0, error: v.reason };
   try {
-    const { MongoClient } = await import("mongodb");
-    const client = new MongoClient(cfg.uri, { serverSelectionTimeoutMS: 8000, connectTimeoutMS: 8000 });
-    await client.connect();
-    const db = client.db(cfg.database || undefined);
-    const cols = await db.listCollections().toArray();
-    await client.close();
-    return { ok: true, collections: cols.length, latencyMs: Date.now() - t0 };
+    const collections = await withMongoClient(cfg.uri, { serverSelectionTimeoutMS: 8000, connectTimeoutMS: 8000 }, async client => {
+      const db = client.db(cfg.database || undefined);
+      return (await db.listCollections().toArray()).length;
+    });
+    return { ok: true, collections, latencyMs: Date.now() - t0 };
   } catch (e) {
-    return { ok: false, latencyMs: Date.now() - t0, error: sanitizeDbError(e) };
+    return { ok: false, latencyMs: Date.now() - t0, error: mongoPublicError(e) };
   }
 }
 
 export async function introspectMongo(cfg: MongoConnConfig, onStage?: (s: string) => void): Promise<SchemaModel> {
-  const v = validateMongoUri(cfg.uri);
-  if (!v.ok) throw new Error(v.reason);
-  const { MongoClient } = await import("mongodb");
-  const client = new MongoClient(cfg.uri, { serverSelectionTimeoutMS: 10000 });
-  await client.connect();
-  try {
+  return withMongoClient(cfg.uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000 }, async client => {
     onStage?.("connecting");
     const db = client.db(cfg.database || undefined);
     const all = await db.listCollections().toArray();
@@ -186,9 +169,7 @@ export async function introspectMongo(cfg: MongoConnConfig, onStage?: (s: string
       `Observed schema from ≤${N} sampled documents per collection; inferred references are NOT constraints. No raw documents stored.`
     );
     return model;
-  } finally {
-    await client.close().catch(() => undefined);
-  }
+  });
 }
 
 export function sanitizeDbError(e: unknown): string {
@@ -351,18 +332,11 @@ export async function sampleMysql(cfg: MysqlConnConfig, e: SampleEntity, limit: 
 }
 
 export async function sampleMongo(cfg: MongoConnConfig, e: SampleEntity, limit: number, where?: SampleWhere): Promise<Row[]> {
-  const v = validateMongoUri(cfg.uri);
-  if (!v.ok) throw new Error(v.reason);
-  const { MongoClient } = await import("mongodb");
-  const client = new MongoClient(cfg.uri, { serverSelectionTimeoutMS: 10000 });
-  await client.connect();
-  try {
+  return withMongoClient(cfg.uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000 }, async client => {
     const filter = where ? { [where.column]: { $in: where.values } } : {};
     const docs = await client.db(cfg.database || undefined).collection(e.shortName).find(filter).limit(Math.max(1, Math.min(limit, 50))).toArray();
     return docs.map((d) => sanitizeValue(d) as Row);
-  } finally {
-    await client.close().catch(() => undefined);
-  }
+  });
 }
 
 /** MySQL "schemas" are databases: list the non-system ones with how much they contain. */

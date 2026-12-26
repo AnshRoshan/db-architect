@@ -8,8 +8,18 @@ import { parseEngine } from "@/lib/engines";
 import { sanitizeDbError } from "@/lib/introspection";
 import { decryptCredentials } from "@/lib/secrets";
 import { audit } from "@/lib/server";
+import { mongoPublicMetadata, mongoPublicTestResult, mongoPublicError, mongoCredentials } from "@/lib/mongo-privacy";
 
 export const dynamic = "force-dynamic";
+
+async function runTest(engine: ReturnType<typeof parseEngine>, credentials: () => Record<string, unknown>) {
+  const adapter = getAdapter(engine);
+  try { return await adapter.test(credentials()); }
+  catch (e) {
+    if (engine !== "mongodb") throw e;
+    return { ok: false, latencyMs: 0, error: mongoPublicError(e) };
+  }
+}
 
 export async function POST(req: Request) {
   try {
@@ -23,16 +33,22 @@ export async function POST(req: Request) {
       const row = rows[0];
       const access = await requireProject(row.projectId, "admin");
       if(row.purpose!=="architecture") return NextResponse.json({error:"Live-count-only credentials cannot be used by legacy connection tests. Use an approved strict scan."},{status:403});
-      const adapter = getAdapter(parseEngine(row.engine));
-      const result = await adapter.test(decryptCredentials<Record<string, unknown>>(row.secretCiphertext));
-      await db.update(databaseConnections).set({ status: result.ok ? "healthy" : "error", lastTestedAt: new Date(), lastTestResult: result }).where(eq(databaseConnections.id, row.id));
+      const engine = parseEngine(row.engine);
+      if (engine === "mongodb" && (row.status === "revoked" || !row.secretCiphertext)) return NextResponse.json({ ok: false, latencyMs: 0, error: "Connection credentials have been revoked; rotate them to reconnect" }, { status: 400 });
+      const tested = await runTest(engine, () => engine === "mongodb" ? mongoCredentials(row.secretCiphertext) : decryptCredentials<Record<string, unknown>>(row.secretCiphertext));
+      // Whitelist before persistence as well as on response, including any
+      // unexpected future fields added by the Mongo driver/adapter.
+      const result = row.engine === "mongodb" ? mongoPublicTestResult(tested) ?? mongoPublicTestResult({ ok: false, latencyMs: 0 })! : tested;
+      await db.update(databaseConnections).set({ status: result.ok ? "healthy" : "error", lastTestedAt: new Date(), lastTestResult: result, ...(row.engine === "mongodb" ? mongoPublicMetadata() : {}) }).where(eq(databaseConnections.id, row.id));
       await audit(access.project.id, user.email, "connection.test", "connection", row.id, { ok: result.ok, latencyMs: result.latencyMs });
       return NextResponse.json({ ...result, error: result.error ? sanitizeDbError(result.error) : undefined });
     }
-    const adapter = getAdapter(parseEngine(body.engine));
+    const engine = parseEngine(body.engine);
+    const adapter = getAdapter(engine);
     const valid = adapter.validate(body);
     if (!valid.ok) return NextResponse.json({ ok: false, error: valid.reason, latencyMs: 0 }, { status: 400 });
-    const result = await adapter.test(adapter.credentials(body));
+    const tested = await runTest(engine, () => adapter.credentials(body));
+    const result = engine === "mongodb" ? mongoPublicTestResult(tested) ?? mongoPublicTestResult({ ok: false, latencyMs: 0 })! : tested;
     return NextResponse.json({ ...result, error: result.error ? sanitizeDbError(result.error) : undefined });
   } catch (e) {
     return apiError(e);

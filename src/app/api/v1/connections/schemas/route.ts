@@ -7,6 +7,7 @@ import { getAdapter } from "@/lib/connectors";
 import { parseEngine } from "@/lib/engines";
 import { sanitizeDbError } from "@/lib/introspection";
 import { decryptCredentials } from "@/lib/secrets";
+import { mongoCredentials, mongoPublicError } from "@/lib/mongo-privacy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
       if(rows[0].purpose!=="architecture") return NextResponse.json({error:"Live-count-only credentials cannot be used by legacy schema discovery. Use an approved strict scan."},{status:403});
       if (!rows[0].secretCiphertext) return NextResponse.json({ error: "Connection has no stored credentials; rotate them first" }, { status: 400 });
       engine = parseEngine(rows[0].engine);
-      creds = decryptCredentials<Record<string, unknown>>(rows[0].secretCiphertext);
+      creds = engine === "mongodb" ? mongoCredentials(rows[0].secretCiphertext) : decryptCredentials<Record<string, unknown>>(rows[0].secretCiphertext);
       selection = rows[0].schemaSelection;
     } else {
       const adapter = getAdapter(engine);
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
       const found = await getAdapter(engine).discover(creds);
       return NextResponse.json({ engine, selection, ...found });
     } catch (e) {
-      return NextResponse.json({ error: sanitizeDbError(e) }, { status: 502 });
+      return NextResponse.json({ error: engine === "mongodb" ? mongoPublicError(e) : sanitizeDbError(e) }, { status: 502 });
     }
   } catch (e) {
     return apiError(e);

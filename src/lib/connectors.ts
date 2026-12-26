@@ -1,4 +1,5 @@
 import { Engine, ENGINES } from "./engines";
+import { mongoPublicMetadata } from "./mongo-privacy";
 import type { SchemaModel } from "./schema-model";
 import type { Row } from "./transform";
 import {
@@ -89,19 +90,20 @@ function sqlAdapter(engine: "postgres" | "mysql"): Adapter {
   };
 }
 
+const mongoUri = (c: Cfg) => typeof c.uri === "string" ? c.uri : "";
 const mongo: Adapter = {
   engine: "mongodb", live: true,
-  validate: (c) => validateMongoUri(s(c.uri)),
-  credentials: (c) => ({ uri: s(c.uri), database: s(c.database), sampleSize: Number(c.sampleSize ?? 200) }),
-  display(c) { return { host: s(c.uri).replace(/\/\/[^@/\s]+@/, "//***@").slice(0, 500), masked: maskConnection("mongodb", "atlas/host", s(c.database), null), database: s(c.database), username: null, port: null }; },
-  test: (c) => testMongoConnection({ uri: s(c.uri), database: s(c.database) }),
+  validate: (c) => validateMongoUri(mongoUri(c)),
+  credentials: (c) => ({ uri: mongoUri(c), database: s(c.database), sampleSize: Number(c.sampleSize ?? 200) }),
+  display(c) { const meta = mongoPublicMetadata(); return { host: meta.host, masked: meta.maskedConnection, database: s(c.database), username: meta.username, port: meta.port }; },
+  test: (c) => testMongoConnection({ uri: mongoUri(c), database: s(c.database) }),
   async discover(c) {
-    const r = await testMongoConnection({ uri: s(c.uri), database: s(c.database) });
+    const r = await testMongoConnection({ uri: mongoUri(c), database: s(c.database) });
     if (!r.ok) throw new Error(r.error ?? "Could not connect");
     return { kind: "database", namespaces: [{ name: s(c.database) || "(default database)", tables: r.collections ?? 0, views: 0 }], note: "MongoDB is sampled one database at a time. Add each database as its own datastore." };
   },
-  introspect: (c, o) => introspectMongo({ uri: s(c.uri), database: s(c.database), sampleSize: Math.max(10, Math.min(Number(o?.sampleSize ?? c.sampleSize ?? 200), 1000)) }),
-  sample: (c, e, n, w) => sampleMongo({ uri: s(c.uri), database: s(c.database) }, e, n, w),
+  introspect: (c, o) => introspectMongo({ uri: mongoUri(c), database: s(c.database), sampleSize: Math.max(10, Math.min(Number(o?.sampleSize ?? c.sampleSize ?? 200), 1000)) }),
+  sample: (c, e, n, w) => sampleMongo({ uri: mongoUri(c), database: s(c.database) }, e, n, w),
 };
 
 const redisCfg = (c: Cfg) => ({ host: s(c.host).trim(), port: Number(c.port ?? 6379), username: s(c.username), password: s(c.password), db: Number(c.db ?? c.database ?? 0) || 0, tls: s(c.sslMode) === "require" || c.tls === true, maxKeys: Number(c.maxKeys ?? c.sampleSize ?? 2000) || 2000, match: s(c.match), schemaSelection: /db\d|\*/.test(s(c.schemaSelection)) ? s(c.schemaSelection) : "", name: s(c.name) });
