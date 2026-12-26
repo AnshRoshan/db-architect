@@ -31,7 +31,7 @@ Principles (non-negotiable):
 | 7 | Background job queue & workers (async, cancellable, retried scans) | Next |
 | 8 | Redis key-model analysis | **Shipped** (key-model builder and rules unit-tested; the live SCAN path is type-checked only — no Redis server in the build sandbox) |
 | 9 | Portable schema review & CI/CD drift detection | In progress: offline PostgreSQL fixture CLI; trusted manifests, live drift alerts and PR integration planned. [Contract](OFFLINE_REVIEW.md) |
-| 10 | Data-quality profiling + verified provider references | Planned (provider explanations already supported, explicitly unverified) |
+| 10 | Data-quality evidence + verified provider references | In progress: paired offline dbt status evidence; live profiling and provider reference verification planned. [Quality Evidence](DBT_QUALITY_EVIDENCE.md) |
 
 ## 3. Architecture
 
