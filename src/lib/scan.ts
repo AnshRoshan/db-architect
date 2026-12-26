@@ -204,6 +204,6 @@ export async function getScanDetail(scanId: string) {
     : [];
   const layouts = await db.select().from(diagramLayouts).where(eq(diagramLayouts.scanId, scanId)).limit(1);
   const project = await db.select().from(projects).where(eq(projects.id, scan.projectId)).limit(1);
-  const store = scan.dataStoreId ? (await db.select({ id: dataStores.id, name: dataStores.name, role: dataStores.role, engine: dataStores.engine }).from(dataStores).where(eq(dataStores.id, scan.dataStoreId)).limit(1))[0] ?? null : null;
+  const store = scan.dataStoreId ? (await db.select({ id: dataStores.id, name: dataStores.name, role: dataStores.role, engine: dataStores.engine }).from(dataStores).where(and(eq(dataStores.id, scan.dataStoreId),eq(dataStores.projectId,scan.projectId))).limit(1))[0] ?? null : null;
   return { scan, version: versions[0] ?? null, run: runs[0] ?? null, findings, layout: layouts[0] ?? null, project: project[0] ?? null, store };
 }
