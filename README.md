@@ -111,6 +111,16 @@ trail is kept.
 ELK-laid-out SVG with draggable nodes, schema colours, filters, relationship
 highlighting, saved layouts, and true SVG and PNG export.
 
+### Dependency & change impact
+
+In Explorer, select a captured entity and open **Impact** to inspect its
+direct declared references and dependents, ordered composite field mappings,
+one bounded shortest path per reachable entity, and actual declared graph
+cycles or self-references. Inferred links and missing/ambiguous boundaries stay
+separate. This is local captured-schema evidence for reviewing possible change
+dependencies, not verified database enforcement, data/column lineage, cascade
+prediction or a migration execution plan. [Scope and limits](docs/DEPENDENCY_IMPACT.md).
+
 ### Cross-engine transformation
 
 Moving between SQL and documents is a modelling decision, not a type
