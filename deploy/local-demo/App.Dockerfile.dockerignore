@@ -1,0 +1,15 @@
+# Allowlist the production build inputs. Do not send the checkout, local DB
+# demo state, Git history, environment files, dependencies or static site.
+**
+!package.json
+!bun.lock
+!next.config.ts
+!postcss.config.mjs
+!tsconfig.json
+!LICENSE
+!src/
+!src/**
+# Also deny accidentally placed local environment or key files under src.
+**/.env*
+**/*.pem
+**/*.key
