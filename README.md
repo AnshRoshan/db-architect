@@ -303,8 +303,14 @@ annotated list.
 
 ## API
 
-All endpoints live under `/api/v1` and are authenticated with a bearer token
-issued at sign-in.
+All endpoints live under `/api/v1`. Protected operations authenticate the
+session issued at sign-in. Native API clients should send
+`Authorization: Bearer <session token>` and `Content-Type: application/json`
+for POST, PATCH and PUT; DELETE may be bodyless. Browser cookie-based writes
+require same-origin request evidence. Sign-in, signup, demo and sign-out use
+same-origin browser requests or non-browser JSON without an ambient session
+cookie. If you use a script, prefer the bearer token over a cookie-only write.
+The browser attaches its session token only to its own API origin.
 
 | Endpoint | Purpose |
 |---|---|

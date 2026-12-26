@@ -5,8 +5,9 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { db } from "@/db";
 import { organizationMembers, organizations, projects, schemaScans, sessions, users } from "@/db/schema";
 import { ensureSchema } from "@/lib/bootstrap";
+import { explicitSessionToken, SESSION_COOKIE } from "@/lib/request-admission";
 
-export const SESSION_COOKIE = "dba_session";
+export { SESSION_COOKIE };
 const SESSION_DAYS = 7;
 export type Role = "owner" | "admin" | "architect" | "developer" | "viewer";
 export type Access = "read" | "write" | "review" | "admin";
@@ -74,14 +75,8 @@ export async function destroySession() {
 }
 
 export async function sessionToken(): Promise<string | null> {
-  const h = await headers();
-  const custom = h.get("x-dba-session")?.trim();
-  if (custom) return custom;
-  const auth = h.get("authorization");
-  if (auth?.toLowerCase().startsWith("bearer ")) {
-    const bearer = auth.slice(7).trim();
-    if (bearer) return bearer;
-  }
+  const explicit = explicitSessionToken(await headers());
+  if (explicit !== null) return explicit;
   return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
 }
 
