@@ -1,55 +1,59 @@
 <div align="center">
 
-<a href="https://anshroshan.github.io/db-architect/"><img src="website/assets/mark.svg" width="52" height="52" alt="DB Architect website"></a>
+<a href="https://anshroshan.github.io/db-architect/"><img src="website/assets/mark.svg" width="58" height="58" alt="DB Architect"></a>
 
 # DB Architect
 
-**Database-agnostic architecture intelligence.**
-Every schema. Every datastore. One architecture.
+**Every schema. Every datastore. One architecture.**
+
+Database-agnostic architecture intelligence for understanding captured database
+systems, reviewing proposed changes, and making evidence-backed design decisions.
 
 **[Website](https://anshroshan.github.io/db-architect/) · [Architecture](https://anshroshan.github.io/db-architect/architecture.html) · [Get started](https://anshroshan.github.io/db-architect/start.html)**
 
-**[Own a feature](https://github.com/AnshRoshan/db-architect/issues/41) · [Help wanted](https://github.com/AnshRoshan/db-architect/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) · [Contributor guide](CONTRIBUTING.md)**
-
 [![CI](https://github.com/AnshRoshan/db-architect/actions/workflows/ci.yml/badge.svg)](https://github.com/AnshRoshan/db-architect/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/AnshRoshan/db-architect/actions/workflows/codeql.yml/badge.svg)](https://github.com/AnshRoshan/db-architect/actions/workflows/codeql.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-6366f1.svg)](LICENSE)
-[![Next.js](https://img.shields.io/badge/Next.js-16-000000.svg)](https://nextjs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178c6.svg)](https://www.typescriptlang.org)
-[![Bun](https://img.shields.io/badge/bun-1.4-fbf0df.svg)](https://bun.sh)
+[MIT License](LICENSE) · Self-hosted · [Next.js](https://nextjs.org) · [TypeScript](https://www.typescriptlang.org) · [Bun](https://bun.sh)
+
+<a href="https://anshroshan.github.io/db-architect/"><img src="docs/assets/readme/architecture-hero.png" width="600" alt="Original Blender 3D illustration: relational disks, document sheets and key-value blocks connect to a canonical model and an evidence review pack. Fictional metadata; no source rows or execution."></a>
+
+<sub>Capture the structure · Connect the system · Review the evidence</sub>
+
+**[Quickstart](#getting-started) · [Features](#features) · [Engine support](#supported-engines) · [Security](#security)**
+
+**[Own a feature](https://github.com/AnshRoshan/db-architect/issues/41) · [Help wanted](https://github.com/AnshRoshan/db-architect/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) · [Contributor guide](CONTRIBUTING.md)**
 
 </div>
 
 ---
 
-**Ask Data / DataTalker:** a native workspace for asking captured-schema questions, preparing review-only SQL and practising on a small independent synthetic dataset. Captured-schema and synthetic practice modes never execute SQL. An optional, default-off **PostgreSQL live COUNT pilot** requires a separate dedicated connection, deployment-approved source, current admin permissions and explicit one-use review/consent. No provider is called and no count values or source rows are stored by Ask Data. Open **Ask Data** in the workspace's Understand section. [Pilot setup and limitations](docs/ASK_DATA_LIVE.md).
-
-**Workload Plans:** inspect one existing PostgreSQL EXPLAIN JSON artifact or compare two locally in the same captured version, bind exact qualified relation names, distinguish estimates and reported actual counters, and review conservative diagnostic signals. Raw plans, SQL, filters and parameters are not retained or sent to a server; no execution or automatic index advice. [Offline plan diagnostics](docs/WORKLOAD_PLANS.md).
-
 ## About
 
-DB Architect turns the **actual structure** of your databases into engineering
-knowledge you can defend in a design review.
+DB Architect is an architecture and change-review workbench, not a migration
+executor or a general BI tool. Import or capture supported database metadata,
+map the system of datastores and declared relationships, inspect findings, and
+prepare a change for review. The emphasis is on the structure and evidence
+you can defend, rather than guessing at behavior the capture cannot establish.
 
-Most tools stop at a diagram. DB Architect starts there and keeps going: it
-reads every schema on the server, models the whole system — the Postgres, the
-Mongo, the Redis and how data flows between them — and then produces
-**evidence-backed findings**, **reviewable migrations**, **cross-engine
-transformation plans**, and an **explainable answer** to the question every
-architect eventually gets asked: *which database should this workload use?*
-
-It is a different shape of tool on purpose:
-
-| Most schema tools | DB Architect |
+| <img src="docs/assets/readme/capture.svg" width="26" height="26" alt=""> **Capture** | <img src="docs/assets/readme/model.svg" width="26" height="26" alt=""> **Model** |
 |---|---|
-| One database at a time | A system of datastores, their roles and the flows between them |
-| `public` only | Every schema, selected by name, glob or exclusion, with cross-schema foreign keys intact |
-| Diagram as the product | Diagram as the starting point for analysis, migration and transformation |
-| "Best practice" checklists | Deterministic rules with a rule id, a severity, an evidence level and stated limitations |
-| A generated answer | A transparent score you can audit, with the watch-outs spelled out |
+| Multi-schema metadata, exact captured relationships and key patterns.<br>[Capture details →](#discover-every-schema-not-just-public) | Canonical models, datastore roles and declared flows, interactive diagrams and bounded dependency paths.<br>[Model details →](#see-the-whole-system) |
+| <img src="docs/assets/readme/review.svg" width="26" height="26" alt=""> **Review changes** | <img src="docs/assets/readme/workload.svg" width="26" height="26" alt=""> **Understand workloads** |
+| Deterministic findings, migration impact review, review-only scripts and cross-engine plans.<br>[Review workflows →](#reviewable-migrations) | Offline PostgreSQL plan diagnostics and explainable, heuristic engine recommendations.<br>[Workload plans →](#workload-plans) |
+| <img src="docs/assets/readme/assist.svg" width="26" height="26" alt=""> **Ask and explain** | <img src="docs/assets/readme/export.svg" width="26" height="26" alt=""> **Export evidence** |
+| Keyless captured-schema questions and assistant; optional provider explanations are explicitly unverified.<br>[Ask Data →](#ask-data--datatalker) | HTML/Markdown/JSON reports, diagram exports and metadata-only AI handoff packs.<br>[Export artifacts →](#reports-and-artifacts) |
 
-The ground rules are non-negotiable, and they are what make the output
-trustworthy:
+**Why DB Architect?**
+
+| What engineers need | DB Architect's approach |
+|---|---|
+| Understand more than one database | Model a system of datastores, roles and declared flows |
+| Capture beyond `public` | Select accessible schemas by name, glob or exclusion and preserve captured cross-schema foreign keys |
+| Move beyond a diagram | Use the model for analysis, migration review and transformation |
+| Explain why a finding exists | Deterministic rules with a rule id, severity, evidence level and stated limitations |
+| Evaluate a design recommendation | Audit transparent scoring and documented tradeoffs |
+
+**The design principles are non-negotiable:**
 
 1. **Deterministic rules first, AI explains** — never the reverse.
 2. **Evidence levels on every finding** — `schema`, `statistics`, `workload`,
@@ -72,6 +76,56 @@ trustworthy:
   topology.
 - **Engineering leads and architects** who need a defensible recommendation
   about where a workload should live.
+
+---
+
+## Getting started
+
+### Local Docker demo (experimental)
+
+The local synthetic demo passed its Linux hosted Docker smoke check. From a
+checkout with Docker Engine 28+ and local Compose v2:
+
+```sh
+./deploy/local-demo/demo.sh up
+```
+
+Open **<http://localhost:3000>** and choose **Explore the demo workspace**.
+This is a loopback-only synthetic demo, not a production installer. Do not add
+real data or credentials or expose the port publicly. Follow [local demo setup,
+requirements and cleanup](docs/LOCAL_DEMO.md); other host platforms need
+independent verification. The manual Bun path remains available below.
+
+### Requirements
+
+For the manual setup:
+
+- [Bun](https://bun.sh) 1.4+ (or Node.js 20.9+ with npm)
+- PostgreSQL 14+ — application metadata database, required for the interactive demo, sign-in, workspaces and live features
+
+### Install and run
+
+```bash
+git clone https://github.com/AnshRoshan/db-architect.git
+cd db-architect
+
+bun install --frozen-lockfile
+
+cp .env.example .env.local     # set DATABASE_URL to your application metadata database
+bun run dev
+```
+
+Open <http://localhost:3000>. See the [visual setup guide](https://anshroshan.github.io/db-architect/start.html) for the same steps.
+
+> **Start with the synthetic demo:** Once `DATABASE_URL` points to your
+> application metadata PostgreSQL database, open the demo workspace from the
+> local landing page. It seeds sample PostgreSQL (8 schemas), MongoDB and Redis
+> models; no separate source database or AI provider key is needed.
+> The landing page itself can render without `DATABASE_URL`, but the
+> interactive demo, sign-in and workspaces cannot.
+
+The application schema is **bootstrapped automatically** on first use — there is
+no `drizzle-kit push` step to remember.
 
 ---
 
@@ -100,10 +154,11 @@ project (the system)
 ```
 
 Give each store a role — system of record, service database, read replica,
-cache, sessions, queue, search index, analytics, archive — and the analyzer
-surfaces what no single-database tool can see: entities stored twice, a
-reference nothing enforces, a cache whose keys never expire, a store with no
-system of record behind it.
+cache, sessions, queue, search index, analytics, archive — and inspect
+cross-store signals such as modeled entities in more than one store, candidate
+references without declared enforcement, sampled key patterns without TTL
+coverage, or stores without a declared system of record. These signals are
+bounded by the captured evidence; declared flows are not observed lineage.
 
 ### Evidence-backed analysis
 
@@ -127,11 +182,19 @@ separate. This is local captured-schema evidence for reviewing possible change
 dependencies, not verified database enforcement, data/column lineage, cascade
 prediction or a migration execution plan. [Scope and limits](docs/DEPENDENCY_IMPACT.md).
 
+In **Diff & Migrate → Compare**, two eligible captured versions from the same
+attached store, project and supported engine can also show bounded before/after
+declared dependents for exact changed entities. Ambiguous and rename-candidate
+identities are refused or withheld, and incomplete capture evidence is explicit.
+This is review context, not a migration safety gate or actual cascade prediction.
+[Captured change-impact review](docs/MIGRATION_IMPACT.md).
+
 ### Cross-engine transformation
 
 Moving between SQL and documents is a modelling decision, not a type
 conversion. The studio explains each decision, flags lossy conversions with a
-reason, and shows rows turning into target rows or documents.
+reason, and can preview target rows or documents from synthetic or explicitly
+consented, bounded live samples that are not persisted.
 
 | Direction | What the planner decides |
 |---|---|
@@ -149,6 +212,17 @@ Dialect-correct `up`/`down` scripts with risk classification, online-DDL
 patterns, static validation and hashes. Nothing auto-executes. MySQL's
 non-transactional DDL is flagged; SQLite rebuilds are called out.
 
+### Offline PostgreSQL review CLI
+
+Compare two explicitly supplied versioned PostgreSQL metadata fixtures without
+giving a CI job database credentials. The command emits a bounded deterministic
+JSON change-review artifact with declared dependent paths and separate rule
+observations. An optional review-required exit status is a review signal, not
+a migration safety guarantee or observed live drift. Scope and coverage are
+caller-supplied and unverified; no database connection, DDL, provider or upload.
+
+[Run the fictional example and see the input/output contract](docs/OFFLINE_REVIEW.md).
+
 ### The Database Advisor
 
 Describe the workload — data shape, consistency, scale, traffic, query mix,
@@ -164,6 +238,14 @@ It is a **heuristic, not a benchmark**, and the UI says so.
 Keys are sampled with `SCAN` (never `KEYS`), grouped into patterns, and
 described by data type, value shape, TTL coverage, size and memory. Rules flag
 missing TTLs, oversized keys, unstable key types and eviction risk.
+
+### Ask Data / DataTalker
+
+A native workspace for asking captured-schema questions, preparing review-only SQL and practising on a small independent synthetic dataset. Captured-schema and synthetic practice modes never execute SQL. An optional, default-off **PostgreSQL live COUNT pilot** requires a separate dedicated connection, deployment-approved source, current admin permissions and explicit one-use review/consent. No provider is called and no count values or source rows are stored by Ask Data. Open **Ask Data** in the workspace's Understand section. [Pilot setup and limitations](docs/ASK_DATA_LIVE.md).
+
+### Workload Plans
+
+Inspect one existing PostgreSQL EXPLAIN JSON artifact or compare two locally in the same captured version, bind exact qualified relation names, distinguish estimates and reported actual counters, and review conservative diagnostic signals. Raw plans, SQL, filters and parameters are not retained or sent to a server; no execution or automatic index advice. [Offline plan diagnostics](docs/WORKLOAD_PLANS.md).
 
 ### An evidence-aware assistant
 
@@ -190,38 +272,139 @@ Export a metadata-only context pack (no rows, no credentials) for whichever AI
 tool you already pay for: `SKILL.md`, `CLAUDE.md`, a Cursor `.mdc`, `AGENTS.md`,
 a plain ChatGPT prompt pack, or raw context JSON. Then paste any proposal back
 in and DB Architect parses it, diffs it against the real schema and verifies it
-deterministically — regressions are caught before anything is applied. Handoff
+deterministically — review reported regressions before anything is applied. Handoff
 works with zero API keys.
 
 ### Requirements-driven redesign
 
 Describe the product brief, scale, latency, tenancy, consistency, compliance
 and capability needs, and the redesign engine scores the system's actual
-datastores against them and emits a concrete blueprint with real before/after
-verification — engine choices, store roles, schema changes and a generated
-migration to review.
-
----
+datastores against them and emits a concrete blueprint with deterministic
+before/after verification of the captured model — engine choices, store roles,
+schema changes and a generated migration to review.
 
 ## Supported engines
 
 | Capability | PostgreSQL | MySQL | SQLite | MongoDB | Redis |
 |---|---|---|---|---|---|
 | Schema import | Yes | Yes | Yes | Yes | Yes (key dump) |
-| Live introspection | All schemas | Many databases | — (file) | Yes | Yes |
+| Live read-only introspection | Accessible schemas | Many databases† | — (file) | Yes | Key-pattern sampling† |
 | Analysis rules | Yes | Yes | Yes | Yes | Yes |
 | Diagram | Yes | Yes | Yes | Yes | Yes |
 | Migration generation | Yes | Yes (non-transactional DDL flagged) | Yes (rebuild guidance) | Yes | — |
 | Transform source / target | Yes | Yes | Yes | Yes | — |
 | Advisor | Yes | Yes | Yes | Yes | Yes |
 
+† MySQL and Redis live paths are implemented/type-checked; live-server
+verification limitations are documented in [SECURITY.md](SECURITY.md) and
+[the specification](docs/SPEC.md#6-engine-support-matrix). SQLite capture is
+import-only; its imported models support analysis and reviewable generation.
+
 The advisor additionally scores SQL Server, DynamoDB, Elasticsearch/OpenSearch,
-ClickHouse and Cassandra. Engines are added in order of real-world usage, and
+ClickHouse and Cassandra. Advisor coverage is not import, live capture or
+migration support. Engines are added in order of real-world usage, and
 the top few are finished before the next one starts.
 
 ---
 
-## Tech stack
+## Security
+
+Read-only by default. Credentials are sealed with AES-256-GCM and never
+returned by an API. Passwords use scrypt; session tokens are 256-bit random
+values stored only as SHA-256 hashes. Live introspection is blocked from
+metadata, loopback and private ranges unless explicitly allowlisted. Workspace
+operations enforce tenant scope and RBAC server-side.
+
+Known limitations are documented rather than hidden — see
+[SECURITY.md](SECURITY.md). Live metadata and preview permissions are separate
+from the optional default-off PostgreSQL COUNT pilot. No migration or ETL plan
+is automatically applied. Optional provider assistant explanations are
+unverified; no source rows are retrieved by that assistant.
+
+**Report a vulnerability [privately](https://github.com/AnshRoshan/db-architect/security/advisories/new), not in a public issue.**
+
+## Roadmap
+
+**[Explore the full community roadmap →](https://github.com/AnshRoshan/db-architect/issues/41)**
+
+| Stage | Direction |
+|---|---|
+| **01 · Foundations** | Capture provenance, synthetic demo, adapter conformance, bounded scan jobs and guided review. |
+| **02 · Review & interoperability** | Portable review artifacts and offline CI (building on the shipped offline PostgreSQL review CLI), transformation proof, evidence adapters and catalog. |
+| **03 · Workload & collaboration** | Aggregate workload evidence, advisor calibration and scoped collaboration after the evidence model is reliable. |
+
+These are proposed tracks, not a delivery promise. Check each issue's
+dependencies, ownership label and acceptance criteria before starting.
+
+<details>
+<summary>Selected shipped and planned product milestones</summary>
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Cross-engine Transformation Studio | Shipped |
+| 2 | Database Selection Advisor | Shipped |
+| 3 | MySQL support | Shipped |
+| 4 | SQLite support | Shipped |
+| 5 | Redis key-model analysis | Shipped |
+| 6 | Multi-schema PostgreSQL + multi-store architecture | Shipped |
+| 7 | SQL Server support | Next |
+| 8 | Offline PostgreSQL EXPLAIN JSON diagnostics; broader workload ingestion next | In progress |
+| 9 | Background job queue and workers for async, cancellable, retried scans | Next |
+| 10 | CI/CD drift detection and PR comments | Planned |
+
+The in-app **Roadmap** view is generated from
+[`src/lib/roadmap.ts`](src/lib/roadmap.ts); the table summarizes selected product milestones.
+
+The [community roadmap (#41)](https://github.com/AnshRoshan/db-architect/issues/41)
+separates proposed feature tracks from shipped capabilities and links their
+dependencies and acceptance criteria.
+
+</details>
+
+## Contributing
+
+**Want to own a feature?** Start with the
+[community roadmap](https://github.com/AnshRoshan/db-architect/issues/41) or
+[issues marked help wanted](https://github.com/AnshRoshan/db-architect/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+Comment on the existing issue with a small first milestone, how you would
+test it, and any dependencies. Agree on scope before a large implementation;
+maintainer-coordinated and design-first tracks need an agreed approach.
+
+New ideas and focused fixes are welcome too. Read [CONTRIBUTING.md](CONTRIBUTING.md):
+deterministic rules first, evidence on every finding, read-only by default, and
+never reuse a rule id. Use synthetic examples, not production data or credentials.
+Report security vulnerabilities [privately](SECURITY.md).
+
+```bash
+bun run check   # lint + typecheck + tests
+```
+
+## Documentation
+
+- [`docs/SPEC.md`](docs/SPEC.md) — product definition, architecture, rule
+  catalogue, security model and the honest list of known gaps
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to add an engine, and the
+  principles a change must not break
+- [`SECURITY.md`](SECURITY.md) — threat model, reporting, known limitations
+- [`SUPPORT.md`](SUPPORT.md) — where to ask for help
+- [`docs/DEPENDENCY_IMPACT.md`](docs/DEPENDENCY_IMPACT.md) — bounded Explorer dependency evidence
+- [`docs/MIGRATION_IMPACT.md`](docs/MIGRATION_IMPACT.md) — captured version change-impact review
+- [`docs/OFFLINE_REVIEW.md`](docs/OFFLINE_REVIEW.md) — standalone bounded PostgreSQL metadata-fixture review CLI
+- [`docs/WORKLOAD_PLANS.md`](docs/WORKLOAD_PLANS.md) — offline PostgreSQL plan diagnostics
+- [`docs/ASK_DATA_LIVE.md`](docs/ASK_DATA_LIVE.md) — captured-schema questions and the opt-in COUNT pilot
+- [`docs/WEBSITE.md`](docs/WEBSITE.md) — static project site (not a hosted database application)
+- [`docs/LOCAL_DEMO.md`](docs/LOCAL_DEMO.md) — experimental loopback-only synthetic Docker setup and cleanup
+
+---
+
+## Developer reference
+
+Expand the sections below for the existing implementation, configuration, scripts, API, tree and test reference.
+
+### Tech stack
+
+<details>
+<summary>Framework, UI, language, storage and tooling</summary>
 
 | Layer | Choice |
 |---|---|
@@ -233,42 +416,12 @@ the top few are finished before the next one starts.
 | Tests | Vitest + Testing Library (jsdom) + Playwright for E2E |
 | Tooling | ESLint 10 flat config, `drizzle-kit`, Bun |
 
----
+</details>
 
-## Getting started
+### Scripts
 
-### Requirements
-
-- [Bun](https://bun.sh) 1.4+ (or Node.js 20.9+ with npm)
-- PostgreSQL 14+ — application metadata database, required for the interactive demo, sign-in, workspaces and live features
-
-### Install and run
-
-```bash
-git clone https://github.com/AnshRoshan/db-architect.git
-cd db-architect
-
-bun install --frozen-lockfile
-
-cp .env.example .env.local     # set DATABASE_URL to your application metadata database
-bun run dev
-```
-
-Open <http://localhost:3000>.
-
-> **Start with the synthetic demo:** Once `DATABASE_URL` points to your
-> application metadata PostgreSQL database, open the demo workspace from the
-> local landing page. It seeds sample PostgreSQL (8 schemas), MongoDB and Redis
-> models; no separate source database or AI provider key is needed.
-> The landing page itself can render without `DATABASE_URL`, but the
-> interactive demo, sign-in and workspaces cannot.
-
-The application schema is **bootstrapped automatically** on first use — there is
-no `drizzle-kit push` step to remember.
-
----
-
-## Scripts
+<details>
+<summary>All development, quality and database tooling commands</summary>
 
 | Command | What it does |
 |---|---|
@@ -282,13 +435,17 @@ no `drizzle-kit push` step to remember.
 | `bun run check` | lint + typecheck + tests in one go |
 | `bun run e2e` | HTTP-level end-to-end suite (needs a running app) |
 | `bun run e2e:auth` | Browser-level auth flow (needs a running app) |
+| [`bun --no-install --no-env-file run --silent review`](docs/OFFLINE_REVIEW.md) | Offline comparison of explicitly supplied, versioned PostgreSQL metadata fixtures |
 | `bun run db:generate` / `db:push` / `db:studio` | Drizzle schema tooling |
 
 The same commands work with `npm run` if you prefer npm.
 
----
+</details>
 
-## Configuration
+### Configuration
+
+<details>
+<summary>Environment variables and their purposes</summary>
 
 Everything lives in `.env.local`. See [`.env.example`](.env.example) for the
 annotated list.
@@ -301,9 +458,12 @@ annotated list.
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | No | Provider-backed assistant |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | No | Provider-backed assistant |
 
----
+</details>
 
-## API
+### API
+
+<details>
+<summary>REST endpoint reference</summary>
 
 All endpoints live under `/api/v1`. Protected operations authenticate the
 session issued at sign-in. Native API clients should send
@@ -335,9 +495,12 @@ The browser attaches its session token only to its own API origin.
 | `POST /api/v1/ai` | Architecture assistant with actual answer origin, evidence status and capture scope |
 | `GET /api/health` | Liveness and schema readiness |
 
----
+</details>
 
-## Project layout
+### Project layout
+
+<details>
+<summary>Source modules and directories</summary>
 
 ```
 src/
@@ -372,9 +535,12 @@ tests/                       Vitest suite
 e2e/                         HTTP and browser end-to-end scripts
 ```
 
----
+</details>
 
-## Testing
+### Testing
+
+<details>
+<summary>Unit, DOM and end-to-end verification</summary>
 
 ```bash
 bun run test
@@ -392,75 +558,7 @@ bun run dev
 BASE_URL=http://127.0.0.1:3000 bun run e2e
 ```
 
----
-
-## Security
-
-Read-only by default. Credentials are sealed with AES-256-GCM and never
-returned by an API. Passwords use scrypt; session tokens are 256-bit random
-values stored only as SHA-256 hashes. Live introspection is blocked from
-metadata, loopback and private ranges unless explicitly allowlisted. Every
-request is tenant-scoped and RBAC is enforced server-side.
-
-Known limitations are documented rather than hidden — see
-[SECURITY.md](SECURITY.md).
-
----
-
-## Roadmap
-
-| # | Item | Status |
-|---|---|---|
-| 1 | Cross-engine Transformation Studio | Shipped |
-| 2 | Database Selection Advisor | Shipped |
-| 3 | MySQL support | Shipped |
-| 4 | SQLite support | Shipped |
-| 5 | Redis key-model analysis | Shipped |
-| 6 | Multi-schema PostgreSQL + multi-store architecture | Shipped |
-| 7 | SQL Server support | Next |
-| 8 | Offline PostgreSQL EXPLAIN JSON diagnostics; broader workload ingestion next | In progress |
-| 9 | Background job queue and workers for async, cancellable, retried scans | Next |
-| 10 | CI/CD drift detection and PR comments | Planned |
-
-The in-app **Roadmap** view renders the same data from
-[`src/lib/roadmap.ts`](src/lib/roadmap.ts).
-
-The [community roadmap (#41)](https://github.com/AnshRoshan/db-architect/issues/41)
-separates proposed feature tracks from shipped capabilities and links their
-dependencies and acceptance criteria.
-
----
-
-## Contributing
-
-**Want to own a feature?** Start with the
-[community roadmap](https://github.com/AnshRoshan/db-architect/issues/41) or
-[issues marked help wanted](https://github.com/AnshRoshan/db-architect/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
-Comment on the existing issue with a small first milestone, how you would
-test it, and any dependencies. Agree on scope before a large implementation;
-maintainer-coordinated and design-first tracks need an agreed approach.
-
-New ideas and focused fixes are welcome too. Read [CONTRIBUTING.md](CONTRIBUTING.md):
-deterministic rules first, evidence on every finding, read-only by default, and
-never reuse a rule id. Use synthetic examples, not production data or credentials.
-Report security vulnerabilities [privately](SECURITY.md).
-
-```bash
-bun run check   # lint + typecheck + tests
-```
-
----
-
-## Documentation
-
-- [`docs/SPEC.md`](docs/SPEC.md) — product definition, architecture, rule
-  catalogue, security model and the honest list of known gaps
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — how to add an engine, and the
-  principles a change must not break
-- [`SECURITY.md`](SECURITY.md) — threat model, reporting, known limitations
-- [`SUPPORT.md`](SUPPORT.md) — where to ask for help
-
----
+</details>
 
 ## License
 
@@ -471,4 +569,3 @@ bun run check   # lint + typecheck + tests
 <div align="center">
   <sub>Deterministic rules first. Evidence over guesswork. Review-only migrations and ETL; the explicitly approved live COUNT pilot is default-off.</sub>
 </div>
-
