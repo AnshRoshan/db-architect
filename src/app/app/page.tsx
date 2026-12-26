@@ -22,20 +22,22 @@ import CommandPalette, { type PaletteItem } from "@/components/app-shell/command
 import { clearToken, getToken, setToken, UNAUTHORIZED_EVENT } from "@/lib/client-session";
 import { ViewFade } from "@/components/motion";
 import { SEVERITY, SEVERITY_ORDER, SeverityBar } from "@/components/ui";
-import DiagramStudio, { type StoredLayout } from "@/components/diagram-studio";
+import DiagramStudio from "@/components/diagram-studio";
 import WorkspaceSettings from "@/components/workspace-settings";
 import ConnectPanel from "@/components/connect-panel";
 import TransformStudio from "@/components/transform-studio";
 import AdvisorPanel from "@/components/advisor-panel";
 import ArchitectureView from "@/components/views/architecture-view";
-import DashboardView, { type DashData } from "@/components/views/dashboard-view";
+import DashboardView from "@/components/views/dashboard-view";
+import { useWorkspaceScope } from "@/components/app-shell/use-workspace-scope";
+import type { ProjectItem } from "@/lib/workspace-scope";
 import RoadmapPanel from "@/components/roadmap-panel";
 import { engineLabel } from "@/lib/engines";
 import { selectedAskSnapshot } from "@/lib/ask-data";
 import { impactScopeKey, selectedImpactSnapshot } from "@/lib/dependency-impact";
 import { FIXTURE_ECOMMERCE_SQL, FIXTURE_SAAS_YAML, FIXTURE_MONGO_JSON, FIXTURE_MYSQL_SQL } from "@/lib/fixtures";
 
-import { normFinding, type FindingRow, type ModelT, type ScanRow } from "@/components/views/types";
+import { normFinding, type ModelT, type ScanRow } from "@/components/views/types";
 
 const NAV = ["Dashboard", "Architecture", "Connect", "Explorer", "Diagram", "Analysis", "Workload Plans", "Ask Data", "Redesign", "Transform", "Advisor", "Diff & Migrate", "AI Handoff", "Reports", "AI Assistant", "History", "Roadmap", "Settings"] as const;
 type View = (typeof NAV)[number];
@@ -44,7 +46,6 @@ const NAV_ICONS: Record<View, typeof LayoutDashboard> = { Dashboard: LayoutDashb
 const SEV_COLOR: Record<string, string> = { critical: "bg-red-600", high: "bg-orange-500", medium: "bg-amber-500", low: "bg-sky-600", info: "bg-muted0" };
 
 /* ── authenticated application shell ───────────────────── */
-type ProjectItem = { id: string; name: string; description?: string; role?: string; organizationName?: string };
 type Identity = { id: string; email: string; name: string };
 
 export default function DBArchitect() {
@@ -64,13 +65,8 @@ export default function DBArchitect() {
   const [projectDialog, setProjectDialog] = useState(false);
   const [transformTarget, setTransformTarget] = useState<string | undefined>(undefined);
   const [handoffDraft, setHandoffDraft] = useState<{ brief?: string; targetEngine?: string }>({});
-  const [projects, setProjects] = useState<ProjectItem[]>([]);
-  const [projectId, setProjectId] = useState("");
-  const [dash, setDash] = useState<DashData | null>(null);
-  const [scans, setScans] = useState<ScanRow[]>([]);
-  const [scanId, setScanId] = useState("");
-  const [detail, setDetail] = useState<{ scan: ScanRow; version: { model: ModelT; label?: string; version?: number; id?: string; scanId?: string; projectId?: string } | null; store?: { id: string; name: string; engine?:string } | null; findings: FindingRow[]; layout: { svg?: string; layout?: StoredLayout } | null } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const { projects, project, projectId, dash, scans, choice, row, detail, scanId, captureState, captureKey, projectsPhase, dashboardPhase,
+    selectProject, selectCapture, addProject, reload, loadProjects, reset: resetScope, isCurrentProject } = useWorkspaceScope(auth === "ready" ? user?.id ?? null : null);
   const [toast, setToast] = useState<{ text: string; kind: "success" | "error" } | null>(null);
 
   const notify = useCallback((text: string, kind: "success" | "error" = "success") => {
@@ -98,10 +94,10 @@ export default function DBArchitect() {
   }, []);
   useEffect(() => { if (auth === "loading") loadIdentity(); }, [auth, loadIdentity]);
   useEffect(() => {
-    const onUnauthorized = () => { clearToken(); setUser(null); setAuth("anonymous"); setProjects([]); setDetail(null); };
+    const onUnauthorized = () => { resetScope(); clearToken(); setUser(null); setAuth("anonymous"); };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => { window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized); };
-  }, []);
+  }, [resetScope]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen((v) => !v); }
@@ -111,38 +107,19 @@ export default function DBArchitect() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const loadProjects = useCallback(async () => {
-    const r = await fetch("/api/v1/projects").then((x) => x.json()).catch(() => ({ projects: [] }));
-    if (r.error) { notify(r.error, "error"); return; }
-    setProjects(r.projects ?? []);
-    setProjectId((current) => current && r.projects?.some((p: ProjectItem) => p.id === current) ? current : r.projects?.[0]?.id ?? "");
-  }, [notify]);
-  const loadDash = useCallback(async (pid: string) => {
-    if (!pid) return;
-    const r = await fetch(`/api/v1/dashboard?projectId=${pid}`).then((x) => x.json()).catch(() => null);
-    if (r && !r.error) {
-      setDash(r); setScans(r.recentScans ?? []);
-      setScanId((current) => current && r.recentScans?.some((s: ScanRow) => s.id === current) ? current : r.latestScanId ?? "");
-    } else if (r?.error) notify(r.error, "error");
-  }, [notify]);
-  const loadDetail = useCallback(async (sid: string) => {
-    if (!sid) { setDetail(null); return; }
-    setLoading(true);
-    const r = await fetch(`/api/v1/scans/${sid}`).then((x) => x.json()).catch(() => null);
-    setLoading(false);
-    if (r?.version) setDetail(r); else if (r?.error) notify(r.error, "error");
-  }, [notify]);
-
-  useEffect(() => { if (auth === "ready") loadProjects(); }, [auth, loadProjects]);
-  useEffect(() => { if (projectId) { setDetail(null); setScanId(""); loadDash(projectId); } }, [projectId, loadDash]);
-  useEffect(() => { loadDetail(scanId); }, [scanId, loadDetail]);
-
   async function logout() {
+    resetScope();
     await fetch("/api/v1/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) }).catch(() => undefined);
     clearToken();
-    setUser(null); setProjects([]); setProjectId(""); setScanId(""); setDetail(null); setDash(null); setScans([]); setAuth("anonymous");
+    setUser(null); setAuth("anonymous");
   }
-  function go(next: View, sid?: string) { setView(next); window.history.replaceState(null, "", `#${viewSlug(next)}`); if (sid !== undefined) setScanId(sid); setMobileNav(false); }
+  function switchProject(id: string) {
+    if (selectProject(id) && id !== projectId) { setTransformTarget(undefined); setHandoffDraft({}); }
+  }
+  function go(next: View, sid?: string) {
+    if (!isCurrentProject() || (sid !== undefined && !selectCapture(sid))) return;
+    setView(next); window.history.replaceState(null, "", `#${viewSlug(next)}`); setMobileNav(false);
+  }
 
   if (auth === "loading") return <div className="grid min-h-screen place-items-center bg-[#0b1120] text-white"><motion.div initial={{ opacity: 0, scale: .9 }} animate={{ opacity: 1, scale: 1 }} className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-500"><Database size={20} /></span><div><div className="text-sm font-semibold">DB Architect</div><div className="flex items-center gap-2 text-xs text-ink-muted"><Loader2 size={12} className="animate-spin" />Opening workspace…</div></div></motion.div></div>;
   if (auth === "error") return <div className="grid min-h-screen place-items-center bg-[#0b1120] px-6 text-center text-white"><div className="max-w-sm"><span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white/10"><Database size={22} /></span><h1 className="mt-4 text-lg font-semibold">Can&apos;t reach the workspace</h1><p className="mt-2 text-sm leading-6 text-slate-400">The server isn&apos;t answering right now (a cold start or a dropped connection). You are still signed in.</p><div className="mt-5 flex justify-center gap-2"><button onClick={() => setAuth("loading")} className="rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-bold hover:bg-indigo-400">Try again</button><button onClick={logout} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300">Sign out</button></div></div></div>;
@@ -150,7 +127,6 @@ export default function DBArchitect() {
 
   const model = (detail?.version?.model as ModelT) ?? null;
   const findings = (detail?.findings ?? []).map(normFinding);
-  const project = projects.find((p) => p.id === projectId);
   // Scan details arrive asynchronously. The Ask Data planner may only see
   // the exact selected, authorized project/scan snapshot. A stale response
   // during a source switch must never become a query proposal.
@@ -161,7 +137,7 @@ export default function DBArchitect() {
     project: project.name, store: askDetail.store?.name ?? askDetail.scan.storeName ?? "Captured datastore",
     scanId: askDetail.scan.id, label: askDetail.version?.label ?? null, version: askDetail.version?.version ?? null,
     status: askDetail.scan.status, projectId, versionId: askDetail.version?.id,
-    liveCountReady: !!askDetail.scan.liveCountReady && (project.role==="owner" || project.role==="admin") && user?.email!=="demo@dbarchitect.local",
+    liveCountReady: !!askDetail.scan.liveCountReady && askDetail.store?.engine === askDetail.scan.engine && (project.role==="owner" || project.role==="admin") && user?.email!=="demo@dbarchitect.local",
   } : null;
   const workloadDetail=project?selectedWorkloadSnapshot(detail,projectId,scanId):null;
   const workloadScope=workloadDetail&&project&&workloadDetail.store&&workloadDetail.version?.id?{
@@ -178,7 +154,17 @@ export default function DBArchitect() {
     label:impactDetail.version.label,version:impactDetail.version.version,status:impactDetail.scan.status
   }:null;
   const explorerKey=impactScope?impactScopeKey(impactScope):JSON.stringify([projectId,scanId,askDetail?.version?.id??null]);
-  const stats = (dash?.stats ?? {}) as Record<string, number>;
+  const activeFindings = findings.filter(f => f.status !== "dismissed" && f.status !== "fixed");
+  const canWrite = !!project && !!dash && ["owner", "admin", "architect", "developer"].includes(project.role ?? "");
+  const selectedKey = captureKey ?? `${projectId}:no-capture`;
+  const scopeNotice = projectsPhase === "error" ? "Could not load your projects. Try refreshing the workspace." :
+    dashboardPhase === "error" ? "Could not load the selected project. No previous project evidence is shown." :
+    captureState === "failed" ? "This scan failed or was cancelled. No captured schema is available for it." :
+    captureState === "missing" ? "The selected capture is missing or has no unique schema version. Choose another version or Latest capture." :
+    captureState === "error" ? "The selected capture could not be loaded or verified. No previous capture is being shown." :
+    captureState === "stale" || dashboardPhase === "stale" ? "Refresh failed. Showing the last verified snapshot for this exact selection." :
+    captureState === "partial" ? "This is a partial capture; its analysis is limited to the evidence actually captured." :
+    row?.storeEngine && row.storeEngine !== row.engine && detail ? `Historical ${engineLabel(row.engine)} capture; the datastore is currently ${engineLabel(row.storeEngine)}. Features requiring the current datastore engine remain unavailable.` : null;
   const NAV_SECTIONS: NavSection[] = [
     { title: "Overview", ids: ["Dashboard", "Architecture", "Connect"] },
     { title: "Understand", ids: ["Explorer", "Diagram", "Analysis", "Workload Plans", "Ask Data"] },
@@ -188,15 +174,15 @@ export default function DBArchitect() {
   ];
   const navItems: NavItem[] = NAV.map((n) => ({
     id: n, label: n, icon: NAV_ICONS[n],
-    badge: n === "Analysis" ? (stats.findings ?? 0) || undefined : undefined,
+    badge: n === "Analysis" ? activeFindings.length || undefined : undefined,
     isNew: n === "Redesign" || n === "AI Handoff" || n === "Ask Data" || n === "Workload Plans",
   }));
   const paletteItems: PaletteItem[] = [
     ...NAV.map((n) => ({ id: `nav-${n}`, label: n, group: "Go to", icon: NAV_ICONS[n], run: () => go(n) })),
     { id: "new-project", label: "Create a new project", group: "Actions", hint: "⌘N", icon: Plus, run: () => setProjectDialog(true) },
-    ...(project?.role !== "viewer" ? [{ id: "add-schema", label: "Add a schema or database", group: "Actions", icon: Cable, run: () => go("Connect") }] : []),
-    ...projects.filter((p) => p.id !== projectId).map((p) => ({ id: `project-${p.id}`, label: p.name, hint: "project", group: "Projects", icon: FolderKanban, run: () => setProjectId(p.id) })),
-    ...scans.map((s) => ({ id: `scan-${s.id}`, label: s.label ? `${s.storeName ? `${s.storeName} · ` : ""}${s.label}` : `${engineLabel(s.engine)} · ${s.id.slice(0, 8)}`, hint: s.version ? `v${s.version}` : s.status, group: "Schema versions", icon: Database, run: () => { setScanId(s.id); go("Explorer", s.id); } })),
+    ...(canWrite ? [{ id: "add-schema", label: "Add a schema or database", group: "Actions", icon: Cable, run: () => go("Connect") }] : []),
+    ...projects.filter((p) => p.id !== projectId).map((p) => ({ id: `project-${p.id}`, label: p.name, hint: "project", group: "Projects", icon: FolderKanban, run: () => switchProject(p.id) })),
+    ...scans.map((s) => ({ id: `scan-${s.id}`, label: s.label ? `${s.storeName ? `${s.storeName} · ` : ""}${s.label}` : `${engineLabel(s.engine)} · ${s.id.slice(0, 8)}`, hint: s.version ? `v${s.version}` : s.status, group: "Schema versions", icon: Database, run: () => go("Explorer", s.id) })),
   ];
 
   return (
@@ -221,45 +207,49 @@ export default function DBArchitect() {
         <TopBar
           project={project}
           projects={projects}
-          onProjectChange={(id) => setProjectId(id)}
+          onProjectChange={switchProject}
           scans={scans}
-          scanId={scanId}
-          onScanChange={setScanId}
+          choice={choice}
+          selected={row}
+          captureState={captureState}
+          onScanChange={selectCapture}
           onMenu={() => setMobileNav(true)}
           onAddSchema={() => go("Connect")}
           onOpenPalette={() => setPaletteOpen(true)}
           onNewProject={() => setProjectDialog(true)}
+          onRefresh={reload}
           view={view}
-          canWrite={project?.role !== "viewer"}
+          canWrite={canWrite}
         />
         <main className="mx-auto max-w-[1500px] p-4 sm:p-6">
-          <div className="mb-5 flex items-end justify-between gap-4"><div><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-500">{project?.name ?? "Workspace"}</div><motion.h1 key={view} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3 }} className="mt-1 text-2xl font-bold tracking-tight text-ink">{view}</motion.h1><p className="mt-1 text-xs text-ink-muted">{viewSubtitle(view, view==="Explorer"?(askDetail?.version?.model??null):model, view==="Explorer"?askDetail?.version?.label:detail?.version?.label)}</p></div>{loading && <div className="flex items-center gap-2 text-xs text-ink-muted"><Loader2 size={14} className="animate-spin" />Loading schema…</div>}</div>
+          <div className="mb-5 flex items-end justify-between gap-4"><div><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-500">{project?.name ?? "Workspace"}</div><motion.h1 key={view} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3 }} className="mt-1 text-2xl font-bold tracking-tight text-ink">{view}</motion.h1><p className="mt-1 text-xs text-ink-muted">{viewSubtitle(view, model, detail?.version?.label ?? undefined)}</p></div>{(captureState === "loading" || projectsPhase === "loading" || dashboardPhase === "loading" || captureState === "refreshing") && <div role="status" className="flex shrink-0 items-center gap-2 text-xs text-ink-muted"><Loader2 size={14} className="animate-spin" />{captureState === "refreshing" ? "Refreshing…" : "Loading scope…"}</div>}</div>
+          {scopeNotice && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs leading-5 text-ink"><span>{scopeNotice}</span>{(projectsPhase === "error" || dashboardPhase === "error" || captureState === "error" || captureState === "stale" || captureState === "missing") && <button className="rounded-lg border border-line bg-elevated px-3 py-1.5 font-semibold text-ink hover:bg-muted" onClick={projectsPhase === "error" ? loadProjects : reload}>Retry scope</button>}</div>}
           <AnimatePresence mode="wait"><ViewFade k={view}>
-          {view === "Dashboard" && <DashboardView dash={dash} scans={scans} findings={findings} model={model} go={go} projectId={projectId} reload={() => loadDash(projectId)} setMsg={setMsg} canWrite={project?.role !== "viewer"} />}
-          {view === "Architecture" && <ArchitectureView projectId={projectId} canWrite={project?.role !== "viewer"} canAdmin={project?.role === "owner" || project?.role === "admin"} onOpenScan={(sid, v) => go(v, sid)} onConnect={() => go("Connect")} onChanged={() => loadDash(projectId)} notify={notify} />}
-          {view === "Connect" && (project?.role === "viewer" ? <EmptyState title="Read-only workspace role" hint="Viewers can explore schemas, diagrams and reports. Ask an admin for developer access to import or scan." /> : <ConnectPanel canProvisionLive={(project?.role==="owner"||project?.role==="admin")&&user?.email!=="demo@dbarchitect.local"} projectId={projectId} stores={dash?.stores ?? []} onImported={(sid) => { setScanId(sid); loadDash(projectId); go("Explorer", sid); }} setMsg={setMsg} />)}
+          {view === "Dashboard" && <DashboardView key={projectId} dash={dash} scans={scans} findings={findings} model={model} selected={detail && row ? { ...row, stats: detail.scan.stats ?? row.stats } : null} captureState={captureState} dashboardPhase={dashboardPhase} go={go} projectId={projectId} reload={reload} setMsg={setMsg} canWrite={canWrite} />}
+          {view === "Architecture" && <ArchitectureView key={projectId} projectId={projectId} canWrite={canWrite} canAdmin={project?.role === "owner" || project?.role === "admin"} onOpenScan={(sid, v) => go(v, sid)} onConnect={() => go("Connect")} onChanged={reload} notify={notify} />}
+          {view === "Connect" && (!canWrite ? <EmptyState title="Read-only workspace role" hint="Viewers can explore schemas, diagrams and reports. Ask an admin for developer access to import or scan." /> : <ConnectPanel key={projectId} canProvisionLive={(project?.role==="owner"||project?.role==="admin")&&user?.email!=="demo@dbarchitect.local"} projectId={projectId} stores={dash?.stores ?? []} onImported={(sid) => { reload(); go("Explorer", sid); }} setMsg={setMsg} />)}
           {view === "Explorer" && <ExplorerView key={explorerKey} model={askDetail?.version?.model??null} findings={askDetail?findings:[]} impactScope={impactScope} onOpenDiagram={() => go("Diagram")} onOpenAnalysis={() => go("Analysis")} />}
-          {view === "Redesign" && <RedesignView projectId={projectId} canWrite={project?.role !== "viewer"} onOpenScan={(sid, v) => { loadDash(projectId); go(v, sid); }} onOpenHandoff={(brief, targetEngine) => { setHandoffDraft({ brief, targetEngine }); go("AI Handoff"); }} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} onChanged={() => loadDash(projectId)} notify={notify} />}
-          {view === "Transform" && <TransformStudio scanId={scanId} projectId={projectId} canWrite={project?.role !== "viewer"} model={model} initialTarget={transformTarget} onOpenScan={(sid) => { loadDash(projectId); go("Diagram", sid); }} notify={notify} />}
-          {view === "Advisor" && <AdvisorPanel model={model} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} />}
+          {view === "Redesign" && <RedesignView key={projectId} projectId={projectId} canWrite={canWrite} onOpenScan={(sid, v) => { reload(); go(v, sid); }} onOpenHandoff={(brief, targetEngine) => { setHandoffDraft({ brief, targetEngine }); go("AI Handoff"); }} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} onChanged={reload} notify={notify} />}
+          {view === "Transform" && <TransformStudio key={selectedKey} scanId={scanId} projectId={projectId} canWrite={canWrite} model={model} initialTarget={transformTarget} onOpenScan={(sid) => { reload(); go("Diagram", sid); }} notify={notify} />}
+          {view === "Advisor" && <AdvisorPanel key={selectedKey} model={model} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} />}
           {view === "Roadmap" && <RoadmapPanel />}
           {view === "Workload Plans" && <WorkloadView key={`${projectId}:${scanId}:${workloadScope?.storeId??"pending"}:${workloadScope?.versionId??"pending"}`} model={workloadDetail?.version?.model??null} scope={workloadScope} onConnect={()=>go("Connect")} onAnalysis={()=>go("Analysis")} />}
           {view === "Ask Data" && <AskDataView key={`${projectId}:${scanId}:${askDetail?.version?.id ?? "pending"}`} model={askDetail?.version?.model ?? null} scope={askScope} onConnect={() => go("Connect")} />}
-          {view === "Diagram" && <DiagramStudio model={model} stored={detail?.layout?.layout ?? null} scanId={scanId} onToast={notify} />}
-          {view === "Analysis" && <AnalysisView findings={findings} scanId={scanId} canReview={project?.role === "architect" || project?.role === "admin" || project?.role === "owner"} onStatusChanged={() => loadDash(projectId)} onWorkload={()=>go("Workload Plans")} />}
+          {view === "Diagram" && <DiagramStudio key={selectedKey} model={model} stored={detail?.layout?.layout ?? null} scanId={scanId} onToast={notify} />}
+          {view === "Analysis" && <AnalysisView key={selectedKey} findings={findings} scanId={scanId} canReview={project?.role === "architect" || project?.role === "admin" || project?.role === "owner"} onStatusChanged={reload} onWorkload={()=>go("Workload Plans")} />}
           {view === "Diff & Migrate" && <DiffMigrate key={projectId} projectId={projectId} scans={scans} currentScanId={scanId} setMsg={setMsg} />}
-          {view === "AI Handoff" && <HandoffView projectId={projectId} scanId={scanId} stores={dash?.stores ?? []} canWrite={project?.role !== "viewer"} initialBrief={handoffDraft.brief} initialTargetEngine={handoffDraft.targetEngine} onOpenScan={(sid, v) => { loadDash(projectId); go(v, sid); }} onChanged={() => loadDash(projectId)} notify={notify} />}
-          {view === "Reports" && <ReportsView projectId={projectId} scanId={scanId} model={model} findingsCount={findings.length} onOpenDiagram={() => go("Diagram")} onOpenHandoff={() => go("AI Handoff")} />}
-          {view === "AI Assistant" && <AssistantView scope={assistantScope} model={assistantScope ? askDetail?.version?.model ?? null : null} onOpenHandoff={() => go("AI Handoff")} />}
-          {view === "History" && <HistoryView projectId={projectId} scans={scans} currentScanId={scanId} onOpen={(id) => go("Explorer", id)} reload={() => loadDash(projectId)} />}
-          {view === "Settings" && <WorkspaceSettings projectId={projectId} user={user} onToast={notify} />}
+          {view === "AI Handoff" && <HandoffView key={selectedKey} projectId={projectId} scanId={scanId} stores={dash?.stores ?? []} canWrite={canWrite} initialBrief={handoffDraft.brief} initialTargetEngine={handoffDraft.targetEngine} onOpenScan={(sid, v) => { reload(); go(v, sid); }} onChanged={reload} notify={notify} />}
+          {view === "Reports" && <ReportsView key={selectedKey} projectId={projectId} scanId={scanId} model={model} findingsCount={findings.length} onOpenDiagram={() => go("Diagram")} onOpenHandoff={() => go("AI Handoff")} />}
+          {view === "AI Assistant" && <AssistantView key={selectedKey} scope={assistantScope} model={assistantScope ? askDetail?.version?.model ?? null : null} onOpenHandoff={() => go("AI Handoff")} />}
+          {view === "History" && <HistoryView key={projectId} projectId={projectId} scans={scans} currentScanId={scanId} onOpen={(id) => go("Explorer", id)} reload={reload} />}
+          {view === "Settings" && <WorkspaceSettings key={projectId} projectId={projectId} user={user} onToast={notify} />}
           </ViewFade></AnimatePresence>
         </main>
         <footer className="mx-auto flex max-w-[1500px] flex-wrap gap-2 px-6 pb-8 text-[11px] text-ink-muted"><span>Deterministic rules first. Evidence over guesswork.</span><span className="ml-auto">DB Architect · schema model v1 · PostgreSQL · MySQL · SQLite · MongoDB · Redis</span></footer>
       </div>
       <AnimatePresence>{toast && <motion.div key={toast.text} role="status" initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} transition={{ type: "spring", stiffness: 380, damping: 30 }} className={`glass fixed bottom-5 right-5 z-[80] flex max-w-md items-start gap-3 rounded-2xl border p-4 text-sm shadow-2xl ${toast.kind === "error" ? "border-red-300/60 text-red-700 dark:text-red-300" : "border-emerald-300/60 text-emerald-700 dark:text-emerald-300"}`}>{toast.kind === "error" ? <XCircle size={19} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={19} className="mt-0.5 shrink-0" />}<span className="text-ink">{toast.text}</span><button onClick={() => setToast(null)} className="ml-2 text-ink-muted"><X size={15} /></button></motion.div>}</AnimatePresence>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} />
-      <AnimatePresence>{projectDialog && <ProjectDialog onClose={() => setProjectDialog(false)} onCreated={(p) => { setProjectDialog(false); setProjects((all) => [...all, p]); setProjectId(p.id); notify(`Project “${p.name}” created`); }} onError={(e) => notify(e, "error")} />}</AnimatePresence>
+      <AnimatePresence>{projectDialog && <ProjectDialog onClose={() => setProjectDialog(false)} onCreated={(p) => { setProjectDialog(false); if (addProject(p)) { setTransformTarget(undefined); setHandoffDraft({}); notify(`Project “${p.name}” created`); } }} onError={(e) => notify(e, "error")} />}</AnimatePresence>
     </div>
   );
 }
@@ -275,6 +265,7 @@ function viewSubtitle(view: View, model: ModelT | null, label?: string) {
   if (view === "AI Handoff") return "Export portable Agent Skills (SKILL.md, CLAUDE.md, Cursor .mdc) or ChatGPT prompts — and verify any AI reply deterministically.";
   if (view === "Transform") return "Convert a schema to another engine — decisions, field mapping, live data preview and an ETL runbook.";
   if (view === "Advisor") return "Which database fits the workload? Explainable scoring across ten widely used engines.";
+  if (view === "Diff & Migrate") return "Compare two explicitly selected schema versions and prepare review-only migration artifacts.";
   if (view === "Roadmap") return "Specification status, the top-10 priorities and engine support.";
   if (model) return `${engineLabel(model.engine)} · ${model.database} · ${model.entities.length} entities${label ? ` · ${label}` : ""}`;
   return "Select a schema version to begin.";
