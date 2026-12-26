@@ -9,7 +9,8 @@ import { STORE_ROLES } from "@/lib/architecture";
 import { engineLabel, namespaceLabel } from "@/lib/engines";
 import { FIXTURE_ECOMMERCE_SQL, FIXTURE_MONGO_JSON, FIXTURE_MYSQL_SQL, FIXTURE_SAAS_YAML } from "@/lib/fixtures";
 import type { Finding, ModelT, ScanRow } from "./types";
-import { usableCapture, type CaptureState } from "@/lib/workspace-scope";
+import type { CaptureState } from "@/lib/workspace-scope";
+import { reviewProgress, type GuidedReview, type ReviewTarget } from "@/lib/review-navigation";
 
 export type DashTarget = "Architecture" | "Connect" | "Explorer" | "Diagram" | "Analysis" | "Redesign" | "Transform" | "Advisor" | "Diff & Migrate" | "AI Handoff" | "Reports" | "AI Assistant" | "History";
 export type StoreCard = { id: string; name: string; engine: string; role: string; scanId: string | null; captureEngine?: string | null; versions: number; entities: number; namespaces: number; findings: number; designScore: number | null };
@@ -24,15 +25,17 @@ const SAMPLES = [
 
 const roleLabel = (role: string) => STORE_ROLES.find((r) => r.id === role)?.label ?? role;
 
-export default function DashboardView({ dash, scans, findings, model, selected, captureState, dashboardPhase, go, projectId, reload, setMsg, canWrite }: {
+export default function DashboardView({ dash, scans, findings, model, selected, captureState, dashboardPhase, go, projectId, reload, setMsg, canWrite, onOpenFinding, guideTarget, canGuide, guidedReview, demoAccount, onStartReview, onResumeReview }: {
   dash: DashData | null; scans: ScanRow[]; findings: Finding[]; model: ModelT | null; selected: ScanRow | null; captureState: CaptureState; dashboardPhase: string;
   go: (v: DashTarget, sid?: string) => void; projectId: string; reload: () => void; setMsg: (s: string) => void; canWrite: boolean;
+  onOpenFinding?: (id:string)=>void; guideTarget?: ReviewTarget|null; canGuide?: boolean; guidedReview?: GuidedReview|null; demoAccount?: boolean; onStartReview?: (id:string)=>void; onResumeReview?: ()=>void;
 }) {
   const stats = (dash?.stats ?? {}) as Record<string, number>;
   // Project-level dashboard stats intentionally do not represent the chosen
   // capture. Derive evidence and active findings from its exact, verified detail.
   const ready = !!selected && !!model;
   const active = ready ? findings.filter(f => f.status !== "dismissed" && f.status !== "fixed").sort((a,b) => SEVERITY_ORDER.indexOf(a.severity as never) - SEVERITY_ORDER.indexOf(b.severity as never)) : [];
+  const findingIds = new Map<string,number>();for(const f of findings)findingIds.set(f.id,(findingIds.get(f.id)??0)+1);
   const bySeverity: Record<string, number> = {};
   for (const f of active) bySeverity[f.severity] = (bySeverity[f.severity] ?? 0) + 1;
   const stores = dash?.stores ?? [];
@@ -105,14 +108,16 @@ export default function DashboardView({ dash, scans, findings, model, selected, 
         </div>
       </motion.section>
 
+      <Guide ready={ready} captureLabel={captureLabel} captureState={captureState} target={guideTarget??null} canGuide={!!canGuide} review={guidedReview??null} demoAccount={!!demoAccount} totalFindings={totalFindings} bySeverity={bySeverity} onStart={onStartReview} onResume={onResumeReview} onOpenFinding={onOpenFinding} go={go} />
+
       {/* the system */}
       {stores.length > 0 && <section>
-        <div className="mb-2.5 flex items-center justify-between"><h3 className="flex items-center gap-2 text-sm font-bold text-ink"><Workflow size={15} className="text-indigo-500" />Your system · latest capture per datastore</h3><button onClick={() => go("Architecture")} className="flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-300">Architecture &amp; cross-store findings <ArrowRight size={13} /></button></div>
-        <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: .06 } } }} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2"><h3 className="flex min-w-0 items-center gap-2 text-sm font-bold text-ink"><Workflow size={15} className="text-indigo-500" />Your system · latest capture per datastore</h3><button onClick={() => go("Architecture")} className="flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-300">Architecture &amp; cross-store findings <ArrowRight size={13} /></button></div>
+        <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: .06 } } }} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {stores.map((s) => (
-            <motion.button key={s.id} variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0 } }} onClick={() => (s.scanId ? go("Explorer", s.scanId) : go("Connect"))} className="surface card-hover group p-4 text-left">
+            <motion.button key={s.id} variants={{ hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0 } }} onClick={() => (s.scanId ? go("Explorer", s.scanId) : go("Connect"))} className="surface card-hover group min-w-0 p-4 text-left">
               <div className="flex items-center gap-3"><EngineBadge engine={s.engine} size={38} /><div className="min-w-0 flex-1"><div className="truncate text-sm font-bold text-ink" title={`${s.name} · ${s.id}`}>{s.name}</div><div className="truncate text-[10px] font-semibold uppercase tracking-wider text-ink-muted">{roleLabel(s.role)}</div></div>{s.designScore !== null && <span className={`rounded-lg px-1.5 py-0.5 text-xs font-bold tabular-nums ${s.designScore >= 80 ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-300" : "bg-amber-500/12 text-amber-600 dark:text-amber-300"}`}>{s.designScore}</span>}</div>
-              <div className="mt-3 flex items-center gap-3 text-[11px] text-ink-muted">{s.scanId ? <><span><b className="text-ink">{s.namespaces}</b> {namespaceLabel(s.captureEngine ?? s.engine, s.namespaces !== 1)}</span><span><b className="text-ink">{s.entities}</b> entities</span><span><b className="text-ink">{s.findings}</b> recorded findings</span></> : <span>No verified capture available — add one</span>}<ChevronRight size={14} className="ml-auto text-ink-muted/40 transition group-hover:translate-x-0.5 group-hover:text-indigo-500" /></div>
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-muted">{s.scanId ? <><span><b className="text-ink">{s.namespaces}</b> {namespaceLabel(s.captureEngine ?? s.engine, s.namespaces !== 1)}</span><span><b className="text-ink">{s.entities}</b> entities</span><span><b className="text-ink">{s.findings}</b> recorded findings</span></> : <span>No verified capture available — add one</span>}<ChevronRight size={14} className="ml-auto text-ink-muted/40 transition group-hover:translate-x-0.5 group-hover:text-indigo-500" /></div>
               <div className="mt-2 text-[10px] text-ink-muted/80">{engineLabel(s.engine)}{s.captureEngine && s.captureEngine !== s.engine ? ` · latest capture ${engineLabel(s.captureEngine)}` : ""}{stores.some(other => other.id !== s.id && other.name === s.name) ? ` · store ${s.id.slice(0,8)}` : ""} · {s.versions} version{s.versions === 1 ? "" : "s"}</div>
             </motion.button>
           ))}
@@ -129,13 +134,11 @@ export default function DashboardView({ dash, scans, findings, model, selected, 
         {ready ? metricGrid(captureCards) : <div className="surface p-4 text-sm text-ink-muted">{captureState === "loading" ? "Loading the selected capture…" : "No verified capture data. Select a completed or partial version to review its evidence."}</div>}
       </section>
 
-      <Guide scans={scans.filter(usableCapture)} stores={stores.length} flows={stats.flows ?? 0} totalFindings={totalFindings} bySeverity={bySeverity} findings={findings} model={model} go={go} />
-
       <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
         <section className="surface overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-5 py-4"><div><h3 className="text-sm font-bold text-ink">Priority findings</h3><p className="mt-1 text-xs text-ink-muted">Selected version, ordered by severity, with evidence and limitations.</p></div>{ready && <button onClick={() => go("Analysis")} className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-300">View all</button>}</div>
           <div className="divide-y divide-line/70">
-            {active.slice(0, 6).map((f) => <button key={f.id} onClick={() => go("Analysis")} className="flex w-full items-start gap-3 px-5 py-3.5 text-left transition hover:bg-muted"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${sev(f.severity).dot}`} /><div className="min-w-0"><div className="text-sm font-semibold text-ink">{f.title}</div><div className="mt-1 truncate font-mono text-[11px] text-ink-muted">{f.object} · {f.ruleId}</div></div><span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-1 text-[10px] text-ink-muted">{f.evidenceLevel}</span></button>)}
+            {active.slice(0, 6).map((f,i) => <button key={`${f.id}:${i}`} disabled={!f.id||findingIds.get(f.id)!==1} onClick={() => onOpenFinding ? onOpenFinding(f.id) : go("Analysis")} className="flex w-full items-start gap-3 px-5 py-3.5 text-left transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-50"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${sev(f.severity).dot}`} /><div className="min-w-0"><div className="text-sm font-semibold text-ink">{f.title}{findingIds.get(f.id)!==1?" · ambiguous ID":""}</div><div className="mt-1 break-words font-mono text-[11px] text-ink-muted">{f.object} · {f.ruleId}</div></div><span className="ml-auto shrink-0 rounded-full bg-muted px-2 py-1 text-[10px] text-ink-muted">{f.evidenceLevel}</span></button>)}
             {active.length === 0 && <div className="p-8 text-center text-sm text-ink-muted">{ready ? "No active findings recorded in this capture." : "Findings are unavailable until a capture is verified."}</div>}
           </div>
         </section>
@@ -151,32 +154,20 @@ export default function DashboardView({ dash, scans, findings, model, selected, 
   );
 }
 
-function Guide({ scans, stores, flows, totalFindings, bySeverity, findings, model, go }: { scans: ScanRow[]; stores: number; flows: number; totalFindings: number; bySeverity: Record<string, number>; findings: Finding[]; model: ModelT | null; go: (v: DashTarget, sid?: string) => void }) {
-  const triaged = model ? findings.filter((f) => f.status !== "open").length : 0;
-  const steps: { done: boolean; label: string; hint: string; view: DashTarget }[] = [
-    { done: scans.length > 0, label: "Add a schema", hint: "Upload a dump or connect read-only", view: "Connect" },
-    { done: scans.length > 0 && !!model, label: "Explore the model", hint: "Schemas, entities and relationships", view: "Explorer" },
-    { done: stores > 1, label: "Map the whole system", hint: stores > 1 ? `${stores} datastores · ${flows} flow${flows === 1 ? "" : "s"} declared` : "Add your other databases and caches", view: "Architecture" },
-    { done: !!model && (findings.length === 0 || triaged > 0), label: "Triage findings", hint: `${triaged}/${findings.length} reviewed`, view: "Analysis" },
-    { done: false, label: "Compare or transform", hint: "Diff versions or plan an engine move", view: "Transform" },
-  ];
-  const done = steps.filter((s) => s.done).length;
-  const journeys: { title: string; desc: string; views: [DashTarget, string][]; icon: LucideIcon; tone: string }[] = [
-    { title: "Understand", desc: "The system map, every schema, the diagram and findings with evidence.", views: [["Architecture", "Architecture"], ["Explorer", "Explorer"], ["Diagram", "Diagram"], ["Analysis", "Analysis"]], icon: TableProperties, tone: "from-sky-500/12" },
-    { title: "Decide", desc: "Redesign for product needs, convert engines, choose databases and generate migrations.", views: [["Redesign", "Redesign"], ["Transform", "Transform"], ["Advisor", "Advisor"], ["Diff & Migrate", "Diff"]], icon: GitBranch, tone: "from-violet-500/12" },
-    { title: "Share", desc: "Export AI Skills & ChatGPT prompts, download reports and review version history.", views: [["AI Handoff", "AI Handoff"], ["Reports", "Reports"], ["AI Assistant", "Assistant"], ["History", "History"]], icon: FileText, tone: "from-emerald-500/12" },
-  ];
-  return (
-    <div className="grid gap-4 xl:grid-cols-[380px_1fr]">
-      <section className="surface p-5">
-        <div className="flex items-center justify-between"><h3 className="text-sm font-bold text-ink">Getting started</h3><span className="text-xs tabular-nums text-ink-muted">{done}/{steps.length}</span></div>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted"><motion.div initial={{ width: 0 }} animate={{ width: `${(done / steps.length) * 100}%` }} transition={{ duration: .8 }} className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" /></div>
-        <ol className="mt-4 space-y-1">{steps.map((s, i) => <li key={s.label}><button onClick={() => go(s.view)} className="group flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-muted"><span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ${s.done ? "bg-emerald-500 text-white" : "bg-muted text-ink-muted ring-1 ring-line"}`}>{s.done ? <CheckCircle2 size={14} /> : i + 1}</span><span className="min-w-0 flex-1"><span className={`block text-[13px] font-semibold ${s.done ? "text-ink-muted line-through decoration-ink-muted/40" : "text-ink"}`}>{s.label}</span><span className="block text-[11px] text-ink-muted">{s.hint}</span></span><ChevronRight size={14} className="text-ink-muted/40 transition group-hover:translate-x-0.5 group-hover:text-ink-muted" /></button></li>)}</ol>
-        {totalFindings > 0 && <div className="mt-4 border-t border-line pt-4"><div className="mb-2 flex items-center justify-between text-xs"><span className="font-semibold text-ink">Active findings by severity</span><span className="tabular-nums text-ink-muted">{totalFindings}</span></div><SeverityBar counts={bySeverity} /><div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-muted">{SEVERITY_ORDER.filter((k) => bySeverity[k]).map((k) => <span key={k} className="flex items-center gap-1"><span className={`h-1.5 w-1.5 rounded-full ${SEVERITY[k].dot}`} />{SEVERITY[k].label} {bySeverity[k]}</span>)}</div></div>}
-      </section>
-      <div className="grid gap-3 md:grid-cols-3">{journeys.map((j, i) => <motion.section key={j.title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .1 + i * .07 }} className={`surface card-hover flex flex-col bg-gradient-to-br ${j.tone} to-transparent p-5`}><div className="grid h-10 w-10 place-items-center rounded-xl bg-elevated text-ink shadow-sm ring-1 ring-line"><j.icon size={18} /></div><h3 className="mt-4 text-sm font-bold text-ink">{j.title}</h3><p className="mt-1 flex-1 text-xs leading-5 text-ink-muted">{j.desc}</p><div className="mt-4 flex flex-wrap gap-1.5">{j.views.map(([v, l]) => <button key={v} onClick={() => go(v)} className="rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-[11px] font-semibold text-ink transition hover:border-indigo-400/60 hover:text-indigo-600 dark:hover:text-indigo-300">{l}</button>)}</div></motion.section>)}</div>
-    </div>
-  );
+function Guide({ready,captureLabel,captureState,target,canGuide,review,demoAccount,totalFindings,bySeverity,onStart,onResume,onOpenFinding,go}: {
+  ready:boolean;captureLabel:string;captureState:CaptureState;target:ReviewTarget|null;canGuide:boolean;review:GuidedReview|null;demoAccount:boolean;
+  totalFindings:number;bySeverity:Record<string,number>;onStart?:(id:string)=>void;onResume?:()=>void;onOpenFinding?:(id:string)=>void;go:(v:DashTarget)=>void;
+}) {
+  const steps=[{label:"Read finding evidence",done:!!review?.findingRead,icon:ScanSearch},{label:"Acknowledge dependency evidence",done:!!review?.impactRead,icon:GitBranch},{label:"Prepare a capture report",done:!!review?.artifactPrepared,icon:FileText}];
+  return <section aria-label="Guided architecture review" className="surface p-4 sm:p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"><Workflow size={20}/></span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-ink">Review one captured finding</h3>{demoAccount&&<span className="rounded-full bg-violet-500/10 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:text-violet-300">Demo workspace</span>}</div><p className="mt-1 text-xs leading-5 text-ink-muted">{ready?captureLabel:"Choose a captured schema or load a sample system to start."}</p></div></div>{review&&<span className="rounded-full border border-line bg-muted px-3 py-1 text-xs font-semibold text-ink tabular-nums">{reviewProgress(review)}/3 explicit steps</span>}</div>
+    <p className="mt-3 text-sm leading-6 text-ink-muted">Inspect a finding, check its captured dependency evidence, and prepare an existing report for human review. No queries execute and no finding status changes through this guide.</p>
+    {ready&&captureState==="stale"&&<p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">Last verified snapshot: refresh failed. No current database state is asserted.</p>}
+    {ready&&captureState==="partial"&&<p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">Partial capture: review only the evidence present; paths are not complete or observed runtime lineage.</p>}
+    {ready&&target?<div className="mt-4 rounded-xl border border-line bg-muted/30 p-3"><div className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">Exact review target</div><p className="mt-1 break-words text-sm font-semibold text-ink">{target.title}</p><p className="mt-1 break-all font-mono text-xs text-ink">{target.entityName}</p><div className="mt-3 flex flex-wrap items-center gap-2">{canGuide&&onStart&&!review?<button type="button" onClick={()=>onStart(target.findingId)} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-indigo-500">Start guided review</button>:review&&!review.artifactPrepared&&onResume?<button type="button" onClick={onResume} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white focus-visible:outline-2 focus-visible:outline-indigo-500">Resume guided review</button>:review?.artifactPrepared?<span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Report prepared for review</span>:<span className="text-xs text-ink-muted">Dependency evidence is unavailable for this capture scope. Guide is not started.</span>}{onOpenFinding&&<button type="button" onClick={()=>onOpenFinding(target.findingId)} className="rounded-lg border border-line bg-elevated px-3 py-2 text-xs font-semibold text-ink focus-visible:outline-2 focus-visible:outline-indigo-500">Open exact finding</button>}</div></div>:ready?<div className="mt-4 rounded-xl border border-dashed border-line p-3 text-xs leading-5 text-ink-muted">No active finding identifies one unique captured entity. No target or completion is inferred. <button type="button" onClick={()=>go("Analysis")} className="ml-1 font-semibold text-indigo-700 hover:underline dark:text-indigo-300">View all findings</button></div>:null}
+    <ol className="mt-4 grid gap-2 sm:grid-cols-3" aria-label="Review workflow">{steps.map((step,i)=><li key={step.label} className="flex min-w-0 items-center gap-2 rounded-lg border border-line bg-elevated p-2.5"><span className={`grid size-7 shrink-0 place-items-center rounded-lg ${step.done?"bg-emerald-500/10 text-emerald-700 dark:text-emerald-300":"bg-muted text-ink-muted"}`}>{step.done?<CheckCircle2 size={15}/>:<step.icon size={15}/>}</span><div className="min-w-0"><span className="block text-xs font-semibold text-ink">{i+1}. {step.label}</span><span className="block text-[11px] text-ink-muted">{step.done?"Acknowledged / prepared":"Not completed"}</span></div></li>)}</ol>
+    {totalFindings>0&&<div className="mt-4 border-t border-line pt-3"><div className="mb-2 flex items-center justify-between text-xs"><span className="font-semibold text-ink">Active findings by severity · selected capture</span><span className="tabular-nums text-ink-muted">{totalFindings}</span></div><SeverityBar counts={bySeverity}/><div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-muted">{SEVERITY_ORDER.filter(k=>bySeverity[k]).map(k=><span key={k} className="flex items-center gap-1"><span className={`size-1.5 rounded-full ${SEVERITY[k].dot}`}/>{SEVERITY[k].label} {bySeverity[k]}</span>)}</div></div>}
+  </section>;
 }
 
 function ScoreRing({ value }: { value: number }) {
