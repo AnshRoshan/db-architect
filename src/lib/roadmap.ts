@@ -15,7 +15,7 @@ export const TOP_10: TopItem[] = [
   { rank: 7, title: "Background job queue & workers", status: "next", why: "Scans currently run inside the request. Large databases need async, cancellable, recoverable jobs.", scope: ["Queue + worker process", "Progress streaming", "Cancellation & retries", "Per-tenant quotas"] },
   { rank: 8, title: "Redis key-model analysis", status: "shipped", why: "Redis is the most common cache/secondary store; its implicit key schema is rarely documented.", scope: ["SCAN-based key-pattern sampling", "TTL & memory hot-spot analysis", "Key-schema documentation"] },
   { rank: 9, title: "CI/CD drift detection & PR comments", status: "planned", why: "Keeps the live database, migrations in git and the model in sync.", scope: ["CLI/GitHub Action", "Schema drift alerts", "PR migration risk comments"] },
-  { rank: 10, title: "Provider-backed AI assistant + data-quality profiling", status: "planned", why: "Natural-language answers grounded in findings, plus type/null/orphan profiling to de-risk migrations.", scope: ["LLM adapter over structured findings only", "Per-column type histograms", "Orphan & duplicate detection"] },
+  { rank: 10, title: "Verified AI references + data-quality profiling", status: "planned", why: "Optional provider explanations already exist but are unverified; stronger reference validation and data profiling are planned.", scope: ["Evidence validation for provider explanations", "Per-column type histograms", "Orphan & duplicate detection"] },
 ];
 
 export const SPEC_ITEMS: SpecItem[] = [
@@ -60,7 +60,7 @@ export const SPEC_ITEMS: SpecItem[] = [
   { id: "ADV-2", area: "Advisor", title: "Profile derivation from a scanned schema", status: "shipped", priority: "P1", notes: "" },
   { id: "REP-1", area: "Reports", title: "HTML / Markdown / JSON reports", status: "shipped", priority: "P0", notes: "" },
   { id: "REP-2", area: "Reports", title: "PDF export", status: "planned", priority: "P3", notes: "" },
-  { id: "AI-1", area: "AI", title: "Grounded assistant (multi-schema + multi-store)", status: "shipped", priority: "P1", notes: "Cites rule ids, entities, schemas, Redis keyspaces and cross-store architecture." },
+  { id: "AI-1", area: "AI", title: "Evidence-aware assistant (multi-schema + multi-store)", status: "shipped", priority: "P1", notes: "Built-in captured/rule references; optional provider explanations explicitly unverified with no application citations." },
   { id: "AI-2", area: "AI", title: "Portable AI Handoff, Agent Skills (SKILL.md / CLAUDE.md / .mdc) & Round-Trip Verification", status: "shipped", priority: "P0", notes: "Export zero-row context & Skills for ChatGPT/Claude/Cursor/Codex; verify AI proposals deterministically with regression catching." },
   { id: "RED-1", area: "Architecture", title: "Requirements-driven Architecture & Database Redesign Studio", status: "shipped", priority: "P0", notes: "Product brief + SLOs → gap analysis, target topology, synthesized DDL/RLS/partitioning and phased cutover plan." },
   { id: "OPS-1", area: "Operations", title: "Async scan queue, cancellation, retries", status: "next", priority: "P1", notes: "Scans are currently synchronous." },

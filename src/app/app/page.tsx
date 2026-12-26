@@ -153,6 +153,8 @@ export default function DBArchitect() {
   // the exact selected, authorized project/scan snapshot. A stale response
   // during a source switch must never become a query proposal.
   const askDetail = project ? selectedAskSnapshot(detail, projectId, scanId) : null;
+  const assistantScope = askDetail?.version?.id && askDetail.version.scanId === scanId && askDetail.version.projectId === projectId
+    ? { projectId, scanId, versionId: askDetail.version.id } : null;
   const askScope = askDetail && project ? {
     project: project.name, store: askDetail.store?.name ?? askDetail.scan.storeName ?? "Captured datastore",
     scanId: askDetail.scan.id, label: askDetail.version?.label ?? null, version: askDetail.version?.version ?? null,
@@ -246,7 +248,7 @@ export default function DBArchitect() {
           {view === "Diff & Migrate" && <DiffMigrate projectId={projectId} scans={scans} currentScanId={scanId} setMsg={setMsg} />}
           {view === "AI Handoff" && <HandoffView projectId={projectId} scanId={scanId} stores={dash?.stores ?? []} canWrite={project?.role !== "viewer"} initialBrief={handoffDraft.brief} initialTargetEngine={handoffDraft.targetEngine} onOpenScan={(sid, v) => { loadDash(projectId); go(v, sid); }} onChanged={() => loadDash(projectId)} notify={notify} />}
           {view === "Reports" && <ReportsView projectId={projectId} scanId={scanId} model={model} findingsCount={findings.length} onOpenDiagram={() => go("Diagram")} onOpenHandoff={() => go("AI Handoff")} />}
-          {view === "AI Assistant" && <AssistantView scanId={scanId} model={model} onOpenHandoff={() => go("AI Handoff")} />}
+          {view === "AI Assistant" && <AssistantView scope={assistantScope} model={assistantScope ? askDetail?.version?.model ?? null : null} onOpenHandoff={() => go("AI Handoff")} />}
           {view === "History" && <HistoryView projectId={projectId} scans={scans} currentScanId={scanId} onOpen={(id) => go("Explorer", id)} reload={() => loadDash(projectId)} />}
           {view === "Settings" && <WorkspaceSettings projectId={projectId} user={user} onToast={notify} />}
           </ViewFade></AnimatePresence>
@@ -267,6 +269,7 @@ function viewSubtitle(view: View, model: ModelT | null, label?: string) {
   if (view === "Ask Data") return "Ask captured metadata, prepare review-only SQL, and practice on an isolated synthetic fixture.";
   if (view === "Connect") return "Import a dump or introspect read-only: PostgreSQL (every schema), MySQL, MongoDB or Redis.";
   if (view === "Redesign") return "Feed product requirements to get a deterministic gap analysis, target architecture, DDL/RLS/partitioning and cutover roadmap.";
+  if (view === "AI Assistant") return "Review captured metadata and rule findings; optional provider explanations are unverified.";
   if (view === "AI Handoff") return "Export portable Agent Skills (SKILL.md, CLAUDE.md, Cursor .mdc) or ChatGPT prompts — and verify any AI reply deterministically.";
   if (view === "Transform") return "Convert a schema to another engine — decisions, field mapping, live data preview and an ETL runbook.";
   if (view === "Advisor") return "Which database fits the workload? Explainable scoring across ten widely used engines.";

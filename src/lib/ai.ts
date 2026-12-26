@@ -6,8 +6,8 @@ import { namespaceGraph, type ArchitectureReport, type FlowInput } from "./archi
 // Three analysis modes over the structured model, deterministic findings and
 // (when available) the project's multi-datastore architecture.
 // By default answers come from a built-in, rule-grounded generator (no network,
-// no invented objects). If ANTHROPIC_API_KEY or OPENAI_API_KEY is configured,
-// the same grounded context is sent to that provider.
+// no invented objects). If a provider is configured, the captured context is
+// sent to it, but its generated explanation is not independently verified.
 
 export type AIModelType = "architect" | "optimizer" | "operations";
 
@@ -23,6 +23,18 @@ export interface AIModelMeta {
 export interface SystemAIContext {
   architecture: ArchitectureReport;
   flows: FlowInput[];
+}
+
+export type AIEvidenceStatus = "rule-grounded" | "provider-unverified";
+
+export interface AIAnswer {
+  answer: string;
+  citations: string[];
+  model: AIModelMeta;
+  evidenceStatus: AIEvidenceStatus;
+  // Compatibility flag: rule-generated, not proof of a measured claim.
+  grounded: boolean;
+  providerFallback: boolean;
 }
 
 export const AI_MODELS: Record<AIModelType, AIModelMeta> = {
@@ -66,24 +78,32 @@ export async function askFrontierArchitect(
   findings: Finding[],
   requested: string = "architect",
   system?: SystemAIContext
-): Promise<{ answer: string; citations: string[]; model: AIModelMeta }> {
+): Promise<AIAnswer> {
   const modelType = normalizeMode(requested);
   const meta = AI_MODELS[modelType];
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  const anthropicModel = process.env.ANTHROPIC_MODEL;
   const openaiKey = process.env.OPENAI_API_KEY;
-  if (anthropicKey && process.env.ANTHROPIC_MODEL) {
+  const openaiModel = process.env.OPENAI_MODEL;
+  const provider = anthropicKey && anthropicModel
+    ? { key: anthropicKey, modelId: anthropicModel, call: callAnthropic }
+    : openaiKey && openaiModel
+      ? { key: openaiKey, modelId: openaiModel, call: callOpenAI }
+      : null;
+  if (provider) {
     try {
-      const res = await callAnthropic(anthropicKey, process.env.ANTHROPIC_MODEL, question, model, findings, meta, system);
-      if (res) return { ...res, model: { ...meta, engine: process.env.ANTHROPIC_MODEL } };
-    } catch (err) { console.warn("[ai] provider call failed; using built-in generator", err); }
-  } else if (openaiKey && process.env.OPENAI_MODEL) {
-    try {
-      const res = await callOpenAI(openaiKey, process.env.OPENAI_MODEL, question, model, findings, meta, system);
-      if (res) return { ...res, model: { ...meta, engine: process.env.OPENAI_MODEL } };
-    } catch (err) { console.warn("[ai] provider call failed; using built-in generator", err); }
+      const answer = await provider.call(provider.key, provider.modelId, question, model, findings, meta, system);
+      if (answer !== null) {
+        // The prompt contains metadata, but we do not validate the provider's
+        // prose or model-reported references. Never turn prompt inventory into
+        // citations or present an external answer as deterministic evidence.
+        return { answer, citations: [], model: { ...meta, engine: provider.modelId }, evidenceStatus: "provider-unverified", grounded: false, providerFallback: false };
+      }
+    } catch { /* Fall back below without logging provider-controlled payloads. */ }
+    console.warn("[ai] provider answer unavailable; using built-in generator");
   }
   const { answer, citations } = generateFrontierResponse(question, model, findings, modelType, system);
-  return { answer, citations, model: { ...meta, engine: "built-in" } };
+  return { answer, citations, model: { ...meta, engine: "built-in" }, evidenceStatus: "rule-grounded", grounded: true, providerFallback: provider !== null };
 }
 
 function generateFrontierResponse(
@@ -440,7 +460,7 @@ function groundedPrompt(question: string, model: SchemaModel, findings: Finding[
     ? `\nSystem Architecture (${system.architecture.totals.stores} stores, score ${system.architecture.score}/100):\nStores: ${JSON.stringify(system.architecture.stores.map((s) => ({ name: s.name, engine: s.engine, role: s.role, namespaces: s.namespaces.length, entities: s.entities })))}\nFlows: ${JSON.stringify(system.flows)}\nArch Findings: ${JSON.stringify(system.architecture.findings.map((f) => [f.ruleId, f.severity, f.object, f.title]))}`
     : "";
   return `You are a senior database architect. Mode: ${meta.name} (${meta.specialty}).
-Answer ONLY from the schema, findings and architecture below. Never invent tables, columns, indexes or statistics. Cite object names and rule IDs.
+Answer ONLY from the schema, findings and architecture below. Never invent tables, columns, indexes or statistics. Refer to exact captured object names and rule IDs, label hypotheses, and do not claim a recommendation was independently verified.
 Engine: ${model.engine}; database: ${model.database}; namespaces: ${JSON.stringify(model.namespaces)}
 Entities: ${JSON.stringify(model.entities.map((e) => ({ name: e.name, kind: e.kind, fields: e.fields.map((f) => [f.name, f.type, f.isPrimaryKey ? "pk" : ""]), indexes: e.indexes.map((i) => [i.name, i.columns]) })))}
 Relationships: ${JSON.stringify(model.relationships.map((r) => [r.fromEntity, r.fromColumns, r.toEntity, r.provenance]))}
@@ -459,7 +479,7 @@ async function callAnthropic(apiKey: string, modelId: string, question: string, 
   if (!resp.ok) return null;
   const data = await resp.json();
   const text = data.content?.[0]?.text;
-  return text ? { answer: text as string, citations: model.entities.slice(0, 5).map((e) => e.name) } : null;
+  return typeof text === "string" && text.trim().length > 0 ? text : null;
 }
 
 async function callOpenAI(apiKey: string, modelId: string, question: string, model: SchemaModel, findings: Finding[], meta: AIModelMeta, system?: SystemAIContext) {
@@ -471,5 +491,5 @@ async function callOpenAI(apiKey: string, modelId: string, question: string, mod
   if (!resp.ok) return null;
   const data = await resp.json();
   const text = data.choices?.[0]?.message?.content;
-  return text ? { answer: text as string, citations: model.entities.slice(0, 5).map((e) => e.name) } : null;
+  return typeof text === "string" && text.trim().length > 0 ? text : null;
 }

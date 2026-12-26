@@ -31,7 +31,7 @@ Principles (non-negotiable):
 | 7 | Background job queue & workers (async, cancellable, retried scans) | Next |
 | 8 | Redis key-model analysis | **Shipped** (key-model builder and rules unit-tested; the live SCAN path is type-checked only — no Redis server in the build sandbox) |
 | 9 | CI/CD drift detection & PR comments | Planned |
-| 10 | Provider-backed AI assistant + data-quality profiling | Planned |
+| 10 | Data-quality profiling + verified provider references | Planned (provider explanations already supported, explicitly unverified) |
 
 ## 3. Architecture
 
@@ -166,7 +166,7 @@ Not yet covered: live MySQL/Mongo integration tests (need service containers), U
 
 - Scans run synchronously in the request (queue/worker is priority #7).
 - Offline PostgreSQL EXPLAIN JSON diagnostics are available in Workload Plans; live workload collection, pg_stat_statements, slow logs and other engine imports are not implemented. Schema Analysis and index advice remain schema/heuristic evidence only.
-- AI assistant is deterministic (no LLM provider adapter yet).
+- Architecture assistant has a keyless deterministic generator and optional Anthropic/OpenAI explanations. Provider claims and prose references are not independently validated: successful provider answers return `evidenceStatus: "provider-unverified"`, `grounded: false` and empty `citations`. Built-in answers return `evidenceStatus: "rule-grounded"`, `grounded: true` (meaning generated from captured metadata and rule findings, not proof of live behavior), and captured/rule references. Provider failures return the actual built-in result with `providerFallback: true`. `POST /api/v1/ai` includes the authorized `scope` (project, scan and version IDs); the workspace refuses mismatched scope. The optional provider receives the question, captured metadata/findings and authorized project architecture summary, not newly fetched source rows.
 - No password reset email / SSO.
 - Data-quality profiling (type histograms, orphan counts on live data) is planned.
 
