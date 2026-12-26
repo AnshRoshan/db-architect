@@ -8,10 +8,12 @@ import { namespaceLabel } from "@/lib/engines";
 import type { EntityT, FieldT, Finding, ModelT } from "./types";
 import DependencyImpactView from "./dependency-impact-view";
 import type { ImpactScope } from "@/lib/dependency-impact";
+import type { CaptureManifest, CaptureSelection } from "@/lib/capture-manifest-contract";
+import CaptureReceiptView from "./capture-receipt-view";
 
 type Tab = "fields" | "indexes" | "constraints" | "relationships" | "impact" | "findings";
 
-export default function ExplorerView({ model, findings, impactScope = null, onOpenDiagram, onOpenAnalysis }: { model: ModelT | null; findings: Finding[]; impactScope?: ImpactScope | null; onOpenDiagram: () => void; onOpenAnalysis: () => void }) {
+export default function ExplorerView({ model, findings, impactScope = null, captureManifest = null, captureSelection = null, onOpenDiagram, onOpenAnalysis }: { model: ModelT | null; findings: Finding[]; impactScope?: ImpactScope | null; captureManifest?: CaptureManifest | null; captureSelection?: CaptureSelection | null; onOpenDiagram: () => void; onOpenAnalysis: () => void }) {
   const [q, setQ] = useState("");
   const [ns, setNs] = useState("all");
   const [kind, setKind] = useState("all");
@@ -61,7 +63,9 @@ export default function ExplorerView({ model, findings, impactScope = null, onOp
         <div className="ml-auto flex gap-2"><button onClick={onOpenDiagram} className="flex items-center gap-1.5 rounded-xl border border-line px-3 py-2 text-xs font-semibold text-ink hover:bg-muted"><Network size={14} />Diagram</button><button onClick={onOpenAnalysis} className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-500"><ScanSearch size={14} />{findings.length} findings</button></div>
       </Card>
 
-      <div className="grid gap-4 xl:grid-cols-[340px_1fr]">
+      <CaptureReceiptView manifest={captureManifest} selection={captureSelection} />
+
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
         {/* entity list */}
         <Card padded={false} className="flex max-h-[calc(100vh-15rem)] min-h-[420px] flex-col overflow-hidden">
           <div className="space-y-2.5 border-b border-line p-3">
@@ -94,14 +98,14 @@ export default function ExplorerView({ model, findings, impactScope = null, onOp
 
         {/* entity detail */}
         <AnimatePresence mode="wait">
-          {current ? <motion.div key={current.name} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}><EntityDetail e={current} model={model} findings={findingsByEntity.get(current.name) ?? []} onSelect={setSelected} impactScope={impactScope} initialTab={keepImpact?"impact":"fields"} onTab={tab=>setKeepImpact(tab==="impact")} /></motion.div> : <EmptyState title="Select an entity" hint="Pick a table or collection on the left." />}
+          {current ? <motion.div key={current.name} className="min-w-0" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}><EntityDetail e={current} model={model} findings={findingsByEntity.get(current.name) ?? []} onSelect={setSelected} impactScope={impactScope} initialTab={keepImpact?"impact":"fields"} onTab={tab=>setKeepImpact(tab==="impact")} /></motion.div> : <EmptyState title="Select an entity" hint="Pick a table or collection on the left." />}
         </AnimatePresence>
       </div>
 
       {model.catalog && ((model.catalog.excludedNamespaces?.length ?? 0) > 0 || (model.catalog.extensions?.length ?? 0) > 0 || (model.catalog.enums?.length ?? 0) > 0) && (
         <Card className="!py-4">
           <div className="grid gap-4 md:grid-cols-3">
-            {(model.catalog.excludedNamespaces?.length ?? 0) > 0 && <div><div className="flex items-center gap-1.5 text-xs font-bold text-ink"><FolderTree size={13} />Not in this scan</div><p className="mt-1 text-[11px] text-ink-muted">These {nsWord} exist on the server but were not selected.</p><div className="mt-2 flex flex-wrap gap-1">{model.catalog.excludedNamespaces!.slice(0, 24).map((n) => <code key={n} className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-ink-muted">{n}</code>)}</div></div>}
+            {(model.catalog.excludedNamespaces?.length ?? 0) > 0 && <div><div className="flex items-center gap-1.5 text-xs font-bold text-ink"><FolderTree size={13} />Not in this scan</div><p className="mt-1 text-[11px] text-ink-muted">The recorded metadata reports these {nsWord} outside this scan.</p><div className="mt-2 flex flex-wrap gap-1">{model.catalog.excludedNamespaces!.slice(0, 24).map((n) => <code key={n} className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-ink-muted">{n}</code>)}</div></div>}
             {(model.catalog.extensions?.length ?? 0) > 0 && <div><div className="flex items-center gap-1.5 text-xs font-bold text-ink"><Puzzle size={13} />Extensions</div><div className="mt-2 flex flex-wrap gap-1">{model.catalog.extensions!.map((n) => <code key={n} className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-ink">{n}</code>)}</div></div>}
             {(model.catalog.enums?.length ?? 0) > 0 && <div><div className="flex items-center gap-1.5 text-xs font-bold text-ink"><Braces size={13} />Enum types</div><div className="mt-2 space-y-1">{model.catalog.enums!.slice(0, 8).map((en) => <div key={`${en.namespace}.${en.name}`} className="truncate text-[11px] text-ink-muted" title={en.values.join(", ")}><code className="font-mono font-semibold text-ink">{en.namespace}.{en.name}</code> · {en.values.slice(0, 5).join(", ")}{en.values.length > 5 ? "…" : ""}</div>)}</div></div>}
           </div>

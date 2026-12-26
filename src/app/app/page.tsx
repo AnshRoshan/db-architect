@@ -35,6 +35,7 @@ import RoadmapPanel from "@/components/roadmap-panel";
 import { engineLabel } from "@/lib/engines";
 import { selectedAskSnapshot } from "@/lib/ask-data";
 import { impactScopeKey, selectedImpactSnapshot } from "@/lib/dependency-impact";
+import type { CaptureSelection } from "@/lib/capture-manifest-contract";
 import { FIXTURE_ECOMMERCE_SQL, FIXTURE_SAAS_YAML, FIXTURE_MONGO_JSON, FIXTURE_MYSQL_SQL } from "@/lib/fixtures";
 
 import { normFinding, type ModelT, type ScanRow } from "@/components/views/types";
@@ -153,6 +154,13 @@ export default function DBArchitect() {
     project:project.name,store:impactDetail.store?.name??"Unattached capture",
     label:impactDetail.version.label,version:impactDetail.version.version,status:impactDetail.scan.status
   }:null;
+  // Workspace scope has already matched the exact catalogue tuple. The receipt
+  // also verifies its own selected version/store/status before showing a download.
+  const captureReceiptSelection:CaptureSelection|null=detail?.version&&detail.scan.engine==="postgres"&&
+    (detail.scan.status==="completed"||detail.scan.status==="partial")&&detail.scan.dataStoreId!==undefined?{
+      projectId,storeId:detail.scan.dataStoreId,scanId:detail.scan.id,versionId:detail.version.id,
+      engine:"postgres",terminalStatus:detail.scan.status
+    }:null;
   const explorerKey=impactScope?impactScopeKey(impactScope):JSON.stringify([projectId,scanId,askDetail?.version?.id??null]);
   const activeFindings = findings.filter(f => f.status !== "dismissed" && f.status !== "fixed");
   const canWrite = !!project && !!dash && ["owner", "admin", "architect", "developer"].includes(project.role ?? "");
@@ -228,7 +236,7 @@ export default function DBArchitect() {
           {view === "Dashboard" && <DashboardView key={projectId} dash={dash} scans={scans} findings={findings} model={model} selected={detail && row ? { ...row, stats: detail.scan.stats ?? row.stats } : null} captureState={captureState} dashboardPhase={dashboardPhase} go={go} projectId={projectId} reload={reload} setMsg={setMsg} canWrite={canWrite} />}
           {view === "Architecture" && <ArchitectureView key={projectId} projectId={projectId} canWrite={canWrite} canAdmin={project?.role === "owner" || project?.role === "admin"} onOpenScan={(sid, v) => go(v, sid)} onConnect={() => go("Connect")} onChanged={reload} notify={notify} />}
           {view === "Connect" && (!canWrite ? <EmptyState title="Read-only workspace role" hint="Viewers can explore schemas, diagrams and reports. Ask an admin for developer access to import or scan." /> : <ConnectPanel key={projectId} canProvisionLive={(project?.role==="owner"||project?.role==="admin")&&user?.email!=="demo@dbarchitect.local"} projectId={projectId} stores={dash?.stores ?? []} onImported={(sid) => { reload(); go("Explorer", sid); }} setMsg={setMsg} />)}
-          {view === "Explorer" && <ExplorerView key={explorerKey} model={askDetail?.version?.model??null} findings={askDetail?findings:[]} impactScope={impactScope} onOpenDiagram={() => go("Diagram")} onOpenAnalysis={() => go("Analysis")} />}
+          {view === "Explorer" && <ExplorerView key={explorerKey} model={askDetail?.version?.model??null} findings={askDetail?findings:[]} impactScope={impactScope} captureManifest={askDetail?.captureManifest??null} captureSelection={captureReceiptSelection} onOpenDiagram={() => go("Diagram")} onOpenAnalysis={() => go("Analysis")} />}
           {view === "Redesign" && <RedesignView key={projectId} projectId={projectId} canWrite={canWrite} onOpenScan={(sid, v) => { reload(); go(v, sid); }} onOpenHandoff={(brief, targetEngine) => { setHandoffDraft({ brief, targetEngine }); go("AI Handoff"); }} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} onChanged={reload} notify={notify} />}
           {view === "Transform" && <TransformStudio key={selectedKey} scanId={scanId} projectId={projectId} canWrite={canWrite} model={model} initialTarget={transformTarget} onOpenScan={(sid) => { reload(); go("Diagram", sid); }} notify={notify} />}
           {view === "Advisor" && <AdvisorPanel key={selectedKey} model={model} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} />}

@@ -244,6 +244,10 @@ Keys are grouped into patterns (`session:{session_id}`); each pattern is an enti
 6. Verify threat model, RBAC/SSRF regression, dialect and adversarial validation, bounded executor and source-drift isolation on synthetic service containers before any live opt-in. Only then consider optional quality profiling, saved analytical definitions, semantic metrics and lineage; preserve metadata-first behavior and never execute migrations or ETL automatically.
 
 
+## Capture receipts
+
+The PostgreSQL Explorer receipt derives exact authorized capture scope, app-reported producer and known/unknown coverage, bounded structural subset fingerprint and a local JSON checksum. It is not verified provenance or completeness. See [Capture receipts](CAPTURE_RECEIPTS.md).
+
 ## Captured dependency and change impact
 
 Implemented in Explorer's Impact tab: validated declared referring-to-referenced mappings, direct dependencies and reverse dependents, bounded deterministic shortest paths, ordered composite field pairs, actual graph cycles/self-loops, separate non-authoritative inferred links, and visible partial/ambiguous/missing evidence. The input is the already authorized current captured project/store/scan/version only, not an independent source connection. No API, query execution, live traffic, inferred transitive lineage, cascade prediction, migration assurance or data/column-level provenance. Multiple same-endpoint constraints can be omitted by canonical relationship ingestion; this is not a complete constraint inventory. See [Dependency impact scope and limits](DEPENDENCY_IMPACT.md).
