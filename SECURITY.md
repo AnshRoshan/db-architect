@@ -120,9 +120,15 @@ CHROMIUM_EXECUTABLE=/path/to/chromium node e2e/request-admission.e2e.mjs
 These are documented rather than hidden. Please do not report them as
 vulnerabilities — report only if you find a way around the mitigation.
 
-- **TLS certificate verification is relaxed** for live connections
-  (`rejectUnauthorized: false`). Prefer `sslMode: "prefer"` and run your own
-  trust store if the connection crosses an untrusted network.
+- **Connector trust policies differ.** Architecture PostgreSQL connections require
+  verified TLS (chain and configured host identity) unless the operator explicitly
+  approves a literal 127.0.0.1 plaintext port. Legacy PostgreSQL `prefer` and
+  `require` aliases no longer permit unverified TLS or automatic fallback. See
+  [PostgreSQL transport and migration guidance](docs/POSTGRES_TRANSPORT.md).
+  MySQL, MongoDB and Redis do not yet implement this same profile; review their
+  deployment-specific TLS settings separately. The dedicated Ask Data COUNT
+  pilot uses its independent pinned source policy. The architecture host guard
+  is textual, not DNS pinning or a complete SSRF/egress boundary.
 - **Cross-store links are name-based heuristics.** A link is a candidate, never
   a constraint, and the UI labels it as such.
 - **Live Redis and MySQL paths have not been exercised against real servers** in

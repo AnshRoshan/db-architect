@@ -1,4 +1,5 @@
-import { Pool, Client } from "pg";
+import { Pool, type PoolClient } from "pg";
+import { postgresTransport, type PgTransport, type PgTransportProfile } from "./postgres-transport";
 import { mongoPublicError, mongoPublicMetadata, withMongoClient } from "./mongo-privacy";
 export { validateMongoUri } from "./mongo-privacy";
 import { SchemaModel, emptyModel, entityId, fieldId, indexId, constraintId } from "./schema-model";
@@ -56,29 +57,30 @@ export interface PgConnConfig {
   timeoutMs?: number;
 }
 
-export async function testPostgresConnection(cfg: PgConnConfig): Promise<{ ok: boolean; version?: string; latencyMs: number; error?: string }> {
+export async function testPostgresConnection(cfg: PgConnConfig): Promise<{ ok: boolean; version?: string; latencyMs: number; error?: string; transportProfile?: PgTransportProfile }> {
   const t0 = Date.now();
   const hv = validateHost(cfg.host);
   if (!hv.ok) return { ok: false, latencyMs: 0, error: hv.reason };
-  const ssl = await resolvePgSsl(cfg);
-  const pool = new Pool({
-    host: cfg.host,
-    port: cfg.port,
-    database: cfg.database,
-    user: cfg.username,
-    password: cfg.password,
-    ssl,
-    connectionTimeoutMillis: Math.min(cfg.timeoutMs ?? 8000, 10000),
-    query_timeout: 8000,
-    max: 1,
-  });
+  let pool: Pool | undefined;
   try {
+    const { ssl, profile } = postgresTransport(cfg);
+    pool = new Pool({
+      host: cfg.host,
+      port: cfg.port,
+      database: cfg.database,
+      user: cfg.username,
+      password: cfg.password,
+      ssl,
+      connectionTimeoutMillis: Math.min(cfg.timeoutMs ?? 8000, 10000),
+      query_timeout: 8000,
+      max: 1,
+    });
     const r = await pool.query("SHOW server_version");
-    return { ok: true, version: r.rows[0]?.server_version, latencyMs: Date.now() - t0 };
+    return { ok: true, version: r.rows[0]?.server_version, latencyMs: Date.now() - t0, transportProfile: profile };
   } catch (e) {
     return { ok: false, latencyMs: Date.now() - t0, error: sanitizeDbError(e) };
   } finally {
-    await pool.end().catch(() => undefined);
+    await pool?.end().catch(() => undefined);
   }
 }
 
@@ -181,16 +183,9 @@ export function sanitizeDbError(e: unknown): string {
 }
 
 
-// ─── TLS negotiation ("prefer" = try TLS, fall back only if unsupported) ─────
-export async function resolvePgSsl(cfg: PgConnConfig): Promise<false | { rejectUnauthorized: boolean }> {
-  if (cfg.sslMode === "disable") return false;
-  const tls = { rejectUnauthorized: false };
-  if (cfg.sslMode === "require") return tls;
-  const probe = new Client({ host: cfg.host, port: cfg.port, database: cfg.database, user: cfg.username, password: cfg.password, ssl: tls, connectionTimeoutMillis: 6000 });
-  try { await probe.connect(); await probe.end(); return tls; } catch (e) {
-    await probe.end().catch(() => undefined);
-    return /does not support SSL|SSL/i.test(e instanceof Error ? e.message : String(e)) ? false : tls;
-  }
+// Architecture PG paths share one fail-closed transport policy.
+export async function resolvePgSsl(cfg: PgConnConfig): Promise<PgTransport["ssl"]> {
+  return postgresTransport(cfg).ssl;
 }
 
 // ─── MySQL (read-only introspection) ───────────────────────────────
@@ -297,8 +292,9 @@ export async function samplePostgres(cfg: PgConnConfig, e: SampleEntity, limit: 
   const ssl = await resolvePgSsl(cfg);
   const pool = new Pool({ host: cfg.host, port: cfg.port, database: cfg.database, user: cfg.username, password: cfg.password, ssl, connectionTimeoutMillis: 10000, query_timeout: 15000, max: 1 });
   const id = (s: string) => '"' + s.replace(/"/g, '""') + '"';
-  const client = await pool.connect();
+  let client: PoolClient | undefined;
   try {
+    client = await pool.connect();
     await client.query("BEGIN READ ONLY");
     const params: unknown[] = [];
     let text = `SELECT * FROM ${id(e.namespace)}.${id(e.shortName)}`;
@@ -308,7 +304,7 @@ export async function samplePostgres(cfg: PgConnConfig, e: SampleEntity, limit: 
     await client.query("ROLLBACK");
     return r.rows.map((row) => sanitizeValue(row) as Row);
   } finally {
-    client.release();
+    client?.release();
     await pool.end().catch(() => undefined);
   }
 }

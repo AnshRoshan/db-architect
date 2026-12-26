@@ -2,6 +2,7 @@ import { Engine, ENGINES } from "./engines";
 import { mongoPublicMetadata } from "./mongo-privacy";
 import type { SchemaModel } from "./schema-model";
 import type { Row } from "./transform";
+import { postgresTransport, type PgTransportProfile } from "./postgres-transport";
 import {
   validateHost, validateMongoUri, maskConnection,
   testPostgresConnection, samplePostgres,
@@ -15,7 +16,7 @@ import { discoverRedis, introspectRedis, testRedisConnection } from "./redis-int
 // Database adapter registry: one interface per engine so scans, tests, discovery
 // and the transformation preview never branch on engine inside route handlers.
 type Cfg = Record<string, unknown>;
-export interface TestResult { ok: boolean; version?: string; collections?: number; keys?: number; latencyMs: number; error?: string }
+export interface TestResult { ok: boolean; version?: string; collections?: number; keys?: number; latencyMs: number; error?: string; transportProfile?: PgTransportProfile }
 /** What a server contains before anything is scanned: schemas, databases or logical dbs. */
 export interface Discovery { kind: string; namespaces: DiscoveredNamespace[]; note?: string }
 export interface Adapter {
@@ -66,13 +67,16 @@ async function introspectMysqlSelection(c: MysqlConnConfig & { schemaSelection?:
 
 function sqlAdapter(engine: "postgres" | "mysql"): Adapter {
   const port = ENGINES[engine].defaultPort!;
-  const cfg = (c: Cfg) => ({ host: s(c.host).trim(), port: Number(c.port ?? port), database: s(c.database, engine === "postgres" ? "postgres" : ""), username: s(c.username), password: s(c.password), sslMode: s(c.sslMode, "prefer"), schemaSelection: s(c.schemaSelection ?? c.schema, engine === "postgres" ? "*" : "") });
+  const cfg = (c: Cfg) => ({ host: s(c.host).trim(), port: Number(c.port ?? port), database: s(c.database, engine === "postgres" ? "postgres" : ""), username: s(c.username), password: s(c.password), sslMode: engine === "postgres" ? (c.sslMode == null ? "verify-full" : typeof c.sslMode === "string" ? c.sslMode : "invalid") : s(c.sslMode, "prefer"), schemaSelection: s(c.schemaSelection ?? c.schema, engine === "postgres" ? "*" : "") });
   return {
     engine, live: true,
     validate(c) {
       const x = cfg(c);
       const h = validateHost(x.host);
       if (!h.ok) return h;
+      if (engine === "postgres") {
+        try { postgresTransport(x); } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : "Invalid PostgreSQL transport profile" }; }
+      }
       if (!x.password) return { ok: false, reason: "Password is required" };
       if (!x.username) return { ok: false, reason: "Username is required" };
       if (engine === "mysql" && !x.database) return { ok: false, reason: "Database name is required for MySQL" };
