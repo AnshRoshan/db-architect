@@ -2,18 +2,22 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeftRight, ArrowRight, Box, Braces, Eye, FolderTree, Puzzle, Timer, ChevronRight, Database, FileText, KeyRound, Link2, ListTree, Network, ScanSearch, Sparkles, Table2 } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Box, GitBranch, Braces, Eye, FolderTree, Puzzle, Timer, ChevronRight, Database, FileText, KeyRound, Link2, ListTree, Network, ScanSearch, Sparkles, Table2 } from "lucide-react";
 import { Card, Chip, EmptyState, EngineChip, SearchInput, Segmented, SeverityChip, TypeLabel, sev } from "@/components/ui";
 import { namespaceLabel } from "@/lib/engines";
 import type { EntityT, FieldT, Finding, ModelT } from "./types";
+import DependencyImpactView from "./dependency-impact-view";
+import type { ImpactScope } from "@/lib/dependency-impact";
 
-type Tab = "fields" | "indexes" | "constraints" | "relationships" | "findings";
+type Tab = "fields" | "indexes" | "constraints" | "relationships" | "impact" | "findings";
 
-export default function ExplorerView({ model, findings, onOpenDiagram, onOpenAnalysis }: { model: ModelT | null; findings: Finding[]; onOpenDiagram: () => void; onOpenAnalysis: () => void }) {
+export default function ExplorerView({ model, findings, impactScope = null, onOpenDiagram, onOpenAnalysis }: { model: ModelT | null; findings: Finding[]; impactScope?: ImpactScope | null; onOpenDiagram: () => void; onOpenAnalysis: () => void }) {
   const [q, setQ] = useState("");
   const [ns, setNs] = useState("all");
   const [kind, setKind] = useState("all");
   const [selected, setSelected] = useState<string>("");
+  // Keep the impact lens open while moving between entities of this capture.
+  const [keepImpact,setKeepImpact]=useState(false);
 
   const findingsByEntity = useMemo(() => {
     const m = new Map<string, Finding[]>();
@@ -90,7 +94,7 @@ export default function ExplorerView({ model, findings, onOpenDiagram, onOpenAna
 
         {/* entity detail */}
         <AnimatePresence mode="wait">
-          {current ? <motion.div key={current.name} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}><EntityDetail e={current} model={model} findings={findingsByEntity.get(current.name) ?? []} onSelect={setSelected} /></motion.div> : <EmptyState title="Select an entity" hint="Pick a table or collection on the left." />}
+          {current ? <motion.div key={current.name} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}><EntityDetail e={current} model={model} findings={findingsByEntity.get(current.name) ?? []} onSelect={setSelected} impactScope={impactScope} initialTab={keepImpact?"impact":"fields"} onTab={tab=>setKeepImpact(tab==="impact")} /></motion.div> : <EmptyState title="Select an entity" hint="Pick a table or collection on the left." />}
         </AnimatePresence>
       </div>
 
@@ -162,8 +166,8 @@ function FieldRow({ f, fks, depth = 0 }: { f: FieldT; fks: Set<string>; depth?: 
   );
 }
 
-function EntityDetail({ e, model, findings, onSelect }: { e: EntityT; model: ModelT; findings: Finding[]; onSelect: (name: string) => void }) {
-  const [tab, setTab] = useState<Tab>("fields");
+function EntityDetail({ e, model, findings, onSelect, impactScope, initialTab, onTab }: { e: EntityT; model: ModelT; findings: Finding[]; onSelect: (name: string) => void; impactScope: ImpactScope|null; initialTab: Tab; onTab:(tab:Tab)=>void }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const fks = new Set(e.constraints.filter((c) => c.kind === "foreign_key").flatMap((c) => c.columns));
   const rels = model.relationships.filter((r) => r.fromEntity === e.name || r.toEntity === e.name);
   const pk = e.constraints.find((c) => c.kind === "primary_key")?.columns ?? e.fields.filter((f) => f.isPrimaryKey).map((f) => f.name);
@@ -176,11 +180,12 @@ function EntityDetail({ e, model, findings, onSelect }: { e: EntityT; model: Mod
           <div className="flex flex-wrap gap-1.5">{pk.length ? <Chip className="bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300"><KeyRound size={10} />PK ({pk.join(", ")})</Chip> : <Chip className="bg-red-500/12 text-red-700 ring-red-500/25 dark:text-red-300">No primary key</Chip>}{e.rowEstimate ? <Chip className="bg-muted text-ink ring-line">~{e.rowEstimate.toLocaleString()} {e.kind === "keyspace" ? "keys" : "rows"}</Chip> : null}{e.kind === "keyspace" && <KeyspaceChips e={e} />}</div>
         </div>
         <div className="mt-4 overflow-x-auto">
-          <Segmented<Tab> layoutId={`entity-tab`} value={tab} onChange={setTab} options={[
+          <Segmented<Tab> layoutId={`entity-tab`} value={tab} onChange={value=>{setTab(value);onTab(value);}} options={[
             { value: "fields", label: <><ListTree size={13} />Fields</>, count: e.fields.length },
             { value: "indexes", label: <><Box size={13} />Indexes</>, count: e.indexes.length },
             { value: "constraints", label: <><KeyRound size={13} />Constraints</>, count: e.constraints.length },
             { value: "relationships", label: <><ArrowLeftRight size={13} />Relationships</>, count: rels.length },
+            { value: "impact", label: <><GitBranch size={13} />Impact</> },
             { value: "findings", label: <><ScanSearch size={13} />Findings</>, count: findings.length },
           ]} />
         </div>
@@ -194,7 +199,8 @@ function EntityDetail({ e, model, findings, onSelect }: { e: EntityT; model: Mod
         )}
         {tab === "indexes" && <div className="grid gap-2 p-4 md:grid-cols-2">{e.indexes.map((ix) => <div key={ix.name} className="rounded-xl border border-line bg-muted/40 p-3.5"><div className="flex items-center gap-2"><Box size={14} className="text-ink-muted" /><span className="truncate font-mono text-[13px] font-semibold text-ink">{ix.name}</span><span className="ml-auto flex gap-1">{ix.unique && <Chip className="bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300">unique</Chip>}{ix.partial && <Chip className="bg-violet-500/12 text-violet-700 ring-violet-500/25 dark:text-violet-300">partial</Chip>}<Chip className="bg-muted text-ink-muted ring-line">{ix.method ?? "btree"}</Chip></span></div><div className="mt-2 flex flex-wrap gap-1">{ix.columns.map((c, i) => <span key={c + i} className="flex items-center gap-1 rounded-md bg-elevated px-2 py-0.5 font-mono text-[11px] text-ink ring-1 ring-line"><span className="text-ink-muted">{i + 1}</span>{c}</span>)}</div>{ix.predicate && <div className="mt-2 font-mono text-[11px] text-ink-muted">WHERE {ix.predicate.replace(/^WHERE\s+/i, "")}</div>}</div>)}{!e.indexes.length && <p className="col-span-2 py-10 text-center text-sm text-ink-muted">No indexes on this entity.</p>}</div>}
         {tab === "constraints" && <div className="space-y-2 p-4">{e.constraints.map((c) => <div key={c.name} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-muted/40 p-3.5"><Chip className={c.kind === "primary_key" ? "bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300" : c.kind === "foreign_key" ? "bg-indigo-500/12 text-indigo-700 ring-indigo-500/25 dark:text-indigo-300" : c.kind === "unique" ? "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300" : "bg-muted text-ink ring-line"}>{c.kind.replace("_", " ")}</Chip><span className="font-mono text-[13px] font-semibold text-ink">{c.name}</span><span className="font-mono text-[12px] text-ink-muted">({c.columns.join(", ")})</span>{c.referencedEntity && <><ArrowRight size={13} className="text-ink-muted" /><button onClick={() => onSelect(c.referencedEntity!)} className="font-mono text-[12px] font-semibold text-indigo-600 hover:underline dark:text-indigo-300">{c.referencedEntity}({(c.referencedColumns ?? []).join(", ")})</button></>}{c.onDelete && <Chip className="bg-muted text-ink-muted ring-line">on delete {c.onDelete.toLowerCase()}</Chip>}{c.definition && <code className="w-full font-mono text-[11px] text-ink-muted">{c.definition}</code>}</div>)}{!e.constraints.length && <p className="py-10 text-center text-sm text-ink-muted">No constraints declared.</p>}</div>}
-        {tab === "relationships" && <div className="space-y-2 p-4">{rels.map((r) => { const outgoing = r.fromEntity === e.name; const other = outgoing ? r.toEntity : r.fromEntity; return <button key={r.id} onClick={() => onSelect(other)} className="group flex w-full flex-wrap items-center gap-2 rounded-xl border border-line bg-muted/40 p-3.5 text-left transition hover:border-indigo-400/50"><Chip className={outgoing ? "bg-indigo-500/12 text-indigo-700 ring-indigo-500/25 dark:text-indigo-300" : "bg-sky-500/12 text-sky-700 ring-sky-500/25 dark:text-sky-300"}>{outgoing ? "references" : "referenced by"}</Chip><span className="font-mono text-[13px] font-semibold text-ink">{other}</span><span className="font-mono text-[11px] text-ink-muted">{r.fromColumns.join(", ")} → {r.toColumns.join(", ")}</span><span className="ml-auto flex items-center gap-1.5"><Chip className="bg-muted text-ink-muted ring-line">{r.cardinality}</Chip><Chip className={r.provenance === "explicit" ? "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300" : "bg-violet-500/12 text-violet-700 ring-violet-500/25 dark:text-violet-300"}>{r.provenance === "explicit" ? "enforced" : `inferred ${Math.round((r.confidence ?? .5) * 100)}%`}</Chip><ChevronRight size={14} className="text-ink-muted/50 group-hover:text-indigo-500" /></span></button>; })}{!rels.length && <p className="py-10 text-center text-sm text-ink-muted">No relationships touch this entity.</p>}</div>}
+        {tab === "relationships" && <div className="space-y-2 p-4">{rels.map((r) => { const outgoing = r.fromEntity === e.name; const other = outgoing ? r.toEntity : r.fromEntity; return <button key={r.id} onClick={() => onSelect(other)} className="group flex w-full flex-wrap items-center gap-2 rounded-xl border border-line bg-muted/40 p-3.5 text-left transition hover:border-indigo-400/50"><Chip className={outgoing ? "bg-indigo-500/12 text-indigo-700 ring-indigo-500/25 dark:text-indigo-300" : "bg-sky-500/12 text-sky-700 ring-sky-500/25 dark:text-sky-300"}>{outgoing ? "references" : "referenced by"}</Chip><span className="font-mono text-[13px] font-semibold text-ink">{other}</span><span className="font-mono text-[11px] text-ink-muted">{r.fromColumns.join(", ")} → {r.toColumns.join(", ")}</span><span className="ml-auto flex items-center gap-1.5"><Chip className="bg-muted text-ink-muted ring-line">{r.cardinality}</Chip><Chip className={r.provenance === "explicit" ? "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300" : "bg-violet-500/12 text-violet-700 ring-violet-500/25 dark:text-violet-300"}>{r.provenance === "explicit" ? "declared" : r.provenance === "user_confirmed" ? "user-confirmed" : `inferred ${Math.round((r.confidence ?? .5) * 100)}%`}</Chip><ChevronRight size={14} className="text-ink-muted/50 group-hover:text-indigo-500" /></span></button>; })}{!rels.length && <p className="py-10 text-center text-sm text-ink-muted">No relationships touch this entity.</p>}</div>}
+        {tab === "impact" && <DependencyImpactView model={model} scope={impactScope} entity={e} />}
         {tab === "findings" && <div className="space-y-2 p-4">{findings.map((f) => <div key={f.id} className="rounded-xl border border-line bg-muted/40 p-3.5"><div className="flex flex-wrap items-center gap-2"><SeverityChip severity={f.severity} /><span className="text-[13px] font-semibold text-ink">{f.title}</span><code className="ml-auto text-[10px] text-ink-muted">{f.ruleId}</code></div><p className="mt-1.5 text-xs leading-5 text-ink-muted">{f.recommendation}</p></div>)}{!findings.length && <p className="py-10 text-center text-sm text-ink-muted">No findings on this entity.</p>}</div>}
       </div>
     </Card>

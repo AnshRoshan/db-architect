@@ -30,6 +30,7 @@ import DashboardView, { type DashData } from "@/components/views/dashboard-view"
 import RoadmapPanel from "@/components/roadmap-panel";
 import { engineLabel } from "@/lib/engines";
 import { selectedAskSnapshot } from "@/lib/ask-data";
+import { impactScopeKey, selectedImpactSnapshot } from "@/lib/dependency-impact";
 import { FIXTURE_ECOMMERCE_SQL, FIXTURE_SAAS_YAML, FIXTURE_MONGO_JSON, FIXTURE_MYSQL_SQL } from "@/lib/fixtures";
 
 import { normFinding, type FindingRow, type ModelT, type ScanRow } from "@/components/views/types";
@@ -163,6 +164,16 @@ export default function DBArchitect() {
     projectId,storeId:workloadDetail.store.id,scanId:workloadDetail.scan.id,versionId:workloadDetail.version.id,
     project:project.name,store:workloadDetail.store.name,label:workloadDetail.version.label,version:workloadDetail.version.version,status:workloadDetail.scan.status
   }:null;
+  // The dependency lens must never receive a different capture while an
+  // asynchronous project/scan switch is pending. The Explorer metadata
+  // view also hides detail that belongs to a previous selected scan.
+  const impactDetail=project?selectedImpactSnapshot(detail,projectId,scanId):null;
+  const impactScope=impactDetail&&project&&impactDetail.version?.id?{
+    projectId,storeId:impactDetail.scan.dataStoreId??null,scanId:impactDetail.scan.id,versionId:impactDetail.version.id,
+    project:project.name,store:impactDetail.store?.name??"Unattached capture",
+    label:impactDetail.version.label,version:impactDetail.version.version,status:impactDetail.scan.status
+  }:null;
+  const explorerKey=impactScope?impactScopeKey(impactScope):JSON.stringify([projectId,scanId,askDetail?.version?.id??null]);
   const stats = (dash?.stats ?? {}) as Record<string, number>;
   const NAV_SECTIONS: NavSection[] = [
     { title: "Overview", ids: ["Dashboard", "Architecture", "Connect"] },
@@ -218,12 +229,12 @@ export default function DBArchitect() {
           canWrite={project?.role !== "viewer"}
         />
         <main className="mx-auto max-w-[1500px] p-4 sm:p-6">
-          <div className="mb-5 flex items-end justify-between gap-4"><div><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-500">{project?.name ?? "Workspace"}</div><motion.h1 key={view} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3 }} className="mt-1 text-2xl font-bold tracking-tight text-ink">{view}</motion.h1><p className="mt-1 text-xs text-ink-muted">{viewSubtitle(view, model, detail?.version?.label)}</p></div>{loading && <div className="flex items-center gap-2 text-xs text-ink-muted"><Loader2 size={14} className="animate-spin" />Loading schema…</div>}</div>
+          <div className="mb-5 flex items-end justify-between gap-4"><div><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-500">{project?.name ?? "Workspace"}</div><motion.h1 key={view} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3 }} className="mt-1 text-2xl font-bold tracking-tight text-ink">{view}</motion.h1><p className="mt-1 text-xs text-ink-muted">{viewSubtitle(view, view==="Explorer"?(askDetail?.version?.model??null):model, view==="Explorer"?askDetail?.version?.label:detail?.version?.label)}</p></div>{loading && <div className="flex items-center gap-2 text-xs text-ink-muted"><Loader2 size={14} className="animate-spin" />Loading schema…</div>}</div>
           <AnimatePresence mode="wait"><ViewFade k={view}>
           {view === "Dashboard" && <DashboardView dash={dash} scans={scans} findings={findings} model={model} go={go} projectId={projectId} reload={() => loadDash(projectId)} setMsg={setMsg} canWrite={project?.role !== "viewer"} />}
           {view === "Architecture" && <ArchitectureView projectId={projectId} canWrite={project?.role !== "viewer"} canAdmin={project?.role === "owner" || project?.role === "admin"} onOpenScan={(sid, v) => go(v, sid)} onConnect={() => go("Connect")} onChanged={() => loadDash(projectId)} notify={notify} />}
           {view === "Connect" && (project?.role === "viewer" ? <EmptyState title="Read-only workspace role" hint="Viewers can explore schemas, diagrams and reports. Ask an admin for developer access to import or scan." /> : <ConnectPanel canProvisionLive={(project?.role==="owner"||project?.role==="admin")&&user?.email!=="demo@dbarchitect.local"} projectId={projectId} stores={dash?.stores ?? []} onImported={(sid) => { setScanId(sid); loadDash(projectId); go("Explorer", sid); }} setMsg={setMsg} />)}
-          {view === "Explorer" && <ExplorerView model={model} findings={findings} onOpenDiagram={() => go("Diagram")} onOpenAnalysis={() => go("Analysis")} />}
+          {view === "Explorer" && <ExplorerView key={explorerKey} model={askDetail?.version?.model??null} findings={askDetail?findings:[]} impactScope={impactScope} onOpenDiagram={() => go("Diagram")} onOpenAnalysis={() => go("Analysis")} />}
           {view === "Redesign" && <RedesignView projectId={projectId} canWrite={project?.role !== "viewer"} onOpenScan={(sid, v) => { loadDash(projectId); go(v, sid); }} onOpenHandoff={(brief, targetEngine) => { setHandoffDraft({ brief, targetEngine }); go("AI Handoff"); }} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} onChanged={() => loadDash(projectId)} notify={notify} />}
           {view === "Transform" && <TransformStudio scanId={scanId} projectId={projectId} canWrite={project?.role !== "viewer"} model={model} initialTarget={transformTarget} onOpenScan={(sid) => { loadDash(projectId); go("Diagram", sid); }} notify={notify} />}
           {view === "Advisor" && <AdvisorPanel model={model} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} />}
