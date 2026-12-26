@@ -37,8 +37,7 @@ services:
     depends_on:
       metadata:
         condition: service_healthy
-    ports:
-      - "127.0.0.1:${DEMO_PORT:?Run demo.sh up to initialize the demo port}:3000"
+    # The app and metadata never have published ports or an external bridge.
     networks: [demo]
     security_opt:
       - no-new-privileges:true
@@ -58,6 +57,42 @@ services:
       start_period: 30s
       retries: 30
 
+  # Docker does not publish ports for an internal-only endpoint. This tiny
+  # fixed TCP ingress relay has no credentials and cannot choose an upstream.
+  # Only the relay is attached to the ordinary bridge for localhost ingress;
+  # the app and metadata database still have only the internal bridge.
+  ingress:
+    image: node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+    user: node
+    init: true
+    read_only: true
+    command: ["node", "/demo-ingress.cjs"]
+    volumes:
+      - ./ingress-proxy.cjs:/demo-ingress.cjs:ro
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DEMO_PORT:?Run demo.sh up to initialize the demo port}:3000"
+    networks: [access, demo]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(5000),redirect:"error"}).then(async r=>{
+          if(!r.ok)throw Error("health HTTP status");
+          const h=await r.json();if(h.ok!==true||h.schemaReady!==true||h.tables!==5)throw Error("schema not ready");process.exit(0);
+          }).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 8s
+      start_period: 10s
+      retries: 10
+
 volumes:
   metadata_data:
 
@@ -65,5 +100,8 @@ networks:
   demo:
     # Internal bridge isolates ordinary external networking. It is not an
     # application-level connector disable or a host firewall. Do not attach
-    # a second/external network; use synthetic metadata only.
+    # the app or metadata to a second/external network.
     internal: true
+  access:
+    # The only externally routed network belongs to the fixed ingress relay.
+    driver: bridge

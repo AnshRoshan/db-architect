@@ -21,15 +21,22 @@ multi-user or production deployment. See [known limitations](../SECURITY.md).
 - Linux amd64/arm64 are the shared architectures in the pinned official
   Bun, Node and PostgreSQL image manifests. The initial smoke is on a GitHub
   Linux runner; other host platforms require independent verification.
-- Internet access **during image/dependency installation**. Runtime is a
-  separate internal network; do not add a second network to make an external
-  source/provider work.
+- Internet access **during image/dependency installation**. Runtime application and
+  metadata stay on a separate internal network. Only a fixed TCP ingress
+  relay is connected to an ordinary bridge, solely to make the local UI
+  available. Do not connect the app/database to another network.
 
 Docker's [port publishing guidance](https://docs.docker.com/engine/network/port-publishing)
 notes a same-L2 network reachability issue in older engines even with a
 localhost binding. The wrapper requires Engine 28+ and publishes only
-`127.0.0.1`. This does not protect a deliberately reconfigured daemon or
-privileged host users.
+`127.0.0.1`. Docker does not wire published ports for internal-only endpoints,
+so the fixed-destination relay uses a separate bridge. It runs non-root,
+read-only, without runtime database/provider secrets or Linux capabilities.
+It forwards incoming bytes only to the application at `app:3000`; this is not
+an arbitrary forwarding proxy. The relay itself has ordinary network access.
+The app and metadata have only the internal bridge and no published ports.
+This does not protect a deliberately reconfigured daemon or privileged host
+users.
 
 ## Run from the checkout
 
@@ -39,7 +46,9 @@ privileged host users.
 
 The wrapper builds the app from `package.json` and the frozen `bun.lock`,
 starts a PostgreSQL 17 metadata service, and waits for authenticated database
-readiness and the application's actual schema-ready health response.
+readiness and the application's actual schema-ready health response through
+the relay. It refuses to advertise the UI (and stops the relay) if the daemon
+does not report the exact expected local port binding.
 Open **http://localhost:3000** and choose **Explore the demo workspace**.
 
 If port 3000 is already in use, choose an unused port before the first run:
@@ -48,14 +57,15 @@ If port 3000 is already in use, choose an unused port before the first run:
 DB_ARCHITECT_DEMO_PORT=3001 ./deploy/local-demo/demo.sh up
 ```
 
-The local settings file retains the port across restarts. The application
-metadata service has no host-published port. The app explicitly disables the
+The local settings file retains the port across restarts. The app and metadata services have no host-published ports;
+only the fixed loopback ingress does. The app explicitly disables the
 live COUNT pilot and provider keys, and does not configure a separate source
 connection. The internal bridge isolates ordinary external networking; it is
 not a connector disable, host firewall or guarantee against all egress. The
 application’s own metadata host remains a permitted destination under its
-current connection logic. Do not enter real credentials/data or attach other
-networks. Source adapters and separately deployed features are not claimed
+current connection logic. The relay has an ordinary bridge, so the whole
+stack is not a blanket egress barrier. Do not enter real credentials/data,
+attach other networks or reconfigure the relay. Source adapters and separately deployed features are not claimed
 to work in this isolated demo.
 
 ## Local state and lifecycle
@@ -120,8 +130,11 @@ excluded. Runtime uses a non-root Node user and generated local credentials.
 
 The dedicated [local demo CI smoke](../.github/workflows/local-demo-smoke.yml)
 uses a fresh isolated GitHub-hosted Docker project, checks the real application
-health and synthetic demo API, verifies loopback-only port publication,
-isolation from a separate internal-network sentinel (not all host/DNS paths),
+health and synthetic demo API through the fixed relay, verifies actual
+loopback-only binding and non-loopback runner refusal, internal-only app and
+metadata network membership with no IPv4 default route, relay-only access
+network membership and no relay credentials, isolation from a separate
+internal-network sentinel (not all host/DNS paths),
 no runtime-secret leakage in the built app image,
 and container recreation with preserved metadata. Cleanup removes only that
 generated CI project's disposable data. It performs no image/package

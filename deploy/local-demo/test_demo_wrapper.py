@@ -12,6 +12,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 FAKE_DOCKER = """#!/usr/bin/env python3
 import os,sys
+from pathlib import Path
 a=sys.argv[1:]
 if a==["context","show"]:
     print("fixture")
@@ -25,6 +26,10 @@ elif a==["compose","up","--help"]:
     print("--wait-timeout")
 elif a[:2]==["volume","ls"]:
     print(os.getenv("FAKE_VOLUME",""))
+elif a[:1]==["compose"] and a[-3:]==["port","ingress","3000"]:
+    envfile=Path(a[a.index("--env-file")+1])
+    port=dict(line.split("=",1) for line in envfile.read_text().splitlines())["DEMO_PORT"]
+    print(os.getenv("FAKE_PUBLISHED_PORT","127.0.0.1:"+port))
 elif a[:1]==["compose"]:
     pass
 else:
@@ -85,6 +90,15 @@ class WrapperTests(unittest.TestCase):
             with self.subTest(settings=settings):
                 self.assertNotEqual(self.call(**settings).returncode, 0)
                 self.assertFalse(self.state.exists())
+
+    def test_refuses_unpublished_or_public_ingress(self):
+        for address in ("", "0.0.0.0:3200", "127.0.0.1:9999"):
+            with self.subTest(address=address):
+                result = self.call(FAKE_PUBLISHED_PORT=address)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Could not verify the expected localhost ingress", result.stderr)
+                self.assertNotIn("Local demo:", result.stdout)
+                self.assertTrue(self.state.is_file())
 
     def test_rejects_invalid_settings_without_replacing_them(self):
         self.state.parent.mkdir(mode=0o700)

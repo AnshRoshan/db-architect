@@ -112,6 +112,12 @@ case "$action" in
   up)
     compose up --build --wait --wait-timeout 200
     port=$(awk -F= '$1=="DEMO_PORT"{print $2}' "$state")
+    # Some daemons accept a publication request without wiring it. Do not
+    # advertise an unverified or unexpectedly public binding.
+    if ! mapping=$(compose port ingress 3000) || [ "$mapping" != "127.0.0.1:$port" ]; then
+      compose stop ingress >/dev/null 2>&1 || :
+      fail "Could not verify the expected localhost ingress; the metadata state has been retained."
+    fi
     printf '\nLocal demo: http://localhost:%s (synthetic workspace; do not expose it).\n' "$port"
     ;;
   status) compose ps ;;

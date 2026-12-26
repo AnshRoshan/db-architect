@@ -32,29 +32,58 @@ DB_ARCHITECT_DEMO_PORT=31472 "$here/demo.sh" up
 
 app=$(compose ps -q app)
 metadata=$(compose ps -q metadata)
-[ -n "$app" ] && [ -n "$metadata" ]
+ingress=$(compose ps -q ingress)
+[ -n "$app" ] && [ -n "$metadata" ] && [ -n "$ingress" ]
 # Never print docker inspect: local runtime secrets can legitimately be present
 # in the container environment. Verify only the assertions in Python.
-network=$(python3 - "$app" "$metadata" "$state" <<'PY'
-import json,subprocess,sys,pathlib
-app,db=json.loads(subprocess.check_output(["docker","inspect",sys.argv[1],sys.argv[2]],text=True))
-generated=dict(line.split("=",1) for line in pathlib.Path(sys.argv[3]).read_text().splitlines())
-assert app["State"]["Health"]["Status"]==db["State"]["Health"]["Status"]=="healthy"
-assert app["Config"]["User"]=="node" and not app["HostConfig"]["Privileged"]
-assert app["NetworkSettings"]["Ports"]=={"3000/tcp":[{"HostIp":"127.0.0.1","HostPort":generated["DEMO_PORT"]}]}
-assert not any(db["NetworkSettings"]["Ports"].values())
-assert not app["Mounts"]
-an=app["NetworkSettings"]["Networks"]; dn=db["NetworkSettings"]["Networks"]
-assert len(an)==1 and set(an)==set(dn)
+network=$(python3 - "$app" "$metadata" "$ingress" "$state" <<'PY'
+import json,subprocess,sys,pathlib,socket
+app,db,ingress=json.loads(subprocess.check_output(["docker","inspect",*sys.argv[1:4]],text=True))
+generated=dict(line.split("=",1) for line in pathlib.Path(sys.argv[4]).read_text().splitlines())
+assert all(c["State"]["Health"]["Status"]=="healthy" for c in (app,db,ingress)), "readiness"
+assert all(not c["HostConfig"]["Privileged"] for c in (app,db,ingress)), "privilege"
+assert app["Config"]["User"]==ingress["Config"]["User"]=="node", "non-root app and ingress"
+assert ingress["HostConfig"]["ReadonlyRootfs"] is True, "read-only ingress"
+assert "ALL" in ingress["HostConfig"]["CapDrop"] and "no-new-privileges" in ",".join(ingress["HostConfig"]["SecurityOpt"]), "ingress privilege drops"
+expected={"3000/tcp":[{"HostIp":"127.0.0.1","HostPort":generated["DEMO_PORT"]}]}
+assert ingress["HostConfig"]["PortBindings"]==expected, "requested loopback ingress binding"
+assert ingress["NetworkSettings"]["Ports"]==expected, "actual loopback ingress binding"
+for c in (app,db):
+    assert not c["HostConfig"]["PortBindings"] and not any((c["NetworkSettings"]["Ports"] or {}).values()), "internal-only service publication"
+assert not app["Mounts"], "no app bind mounts"
+assert len(ingress["Mounts"])==1 and ingress["Mounts"][0]["Destination"]=="/demo-ingress.cjs" and ingress["Mounts"][0]["RW"] is False, "only read-only fixed relay mount"
+assert ingress["Config"]["Cmd"]==["node","/demo-ingress.cjs"], "fixed relay entry"
+assert all(generated[k] not in "\n".join(ingress["Config"]["Env"]) for k in ("DEMO_DB_ADMIN_PASSWORD","DEMO_DB_APP_PASSWORD","DEMO_SEAL_KEY")), "no credentials in ingress"
+an=app["NetworkSettings"]["Networks"]; dn=db["NetworkSettings"]["Networks"]; rn=ingress["NetworkSettings"]["Networks"]
+assert len(an)==1 and set(an)==set(dn) and len(rn)==2 and set(an)<set(rn), "app and metadata remain internal-only; only relay has access network"
 env=dict(value.split("=",1) for value in app["Config"]["Env"])
 assert env["DB_ARCHITECT_ASK_DATA_LIVE"]=="false" and not env["DB_ARCHITECT_ASK_DATA_TARGET"]
 assert not env["ANTHROPIC_API_KEY"] and not env["OPENAI_API_KEY"] and not env["DB_ARCHITECT_HOST_ALLOWLIST"]
 assert env["NEXT_TELEMETRY_DISABLED"]=="1" and env["DB_ARCHITECT_SECRET"]==generated["DEMO_SEAL_KEY"]
 assert env["DATABASE_URL"]=="postgresql://dbarchitect:"+generated["DEMO_DB_APP_PASSWORD"]+"@metadata:5432/db_architect"
-assert not db["HostConfig"]["Privileged"]
 name=next(iter(an))
-info=json.loads(subprocess.check_output(["docker","network","inspect",name],text=True))[0]
-assert info["Internal"] is True
+external=next(iter(set(rn)-set(an)))
+networks={entry["Name"]:entry for entry in json.loads(subprocess.check_output(["docker","network","inspect",name,external],text=True))}
+info,access=networks[name],networks[external]
+assert info["Name"]==name and info["Internal"] is True and not info["EnableIPv6"], "internal demo bridge"
+assert access["Name"]==external and access["Internal"] is False and not access["EnableIPv6"], "relay access bridge"
+assert set(info["Containers"])=={c["Id"] for c in (app,db,ingress)}, "exact internal membership"
+assert set(access["Containers"])=={ingress["Id"]}, "only ingress on access bridge"
+# Actual Linux container routes, not merely the requested network config.
+for container in (app,db):
+    routes=subprocess.check_output(["docker","exec",container["Id"],"cat","/proc/net/route"],text=True).splitlines()[1:]
+    assert not any(line.split()[1]=="00000000" for line in routes if line.strip()), "internal service has an IPv4 default route"
+# Contract: ordinary non-loopback runner addresses must not accept this port.
+entries=json.loads(subprocess.check_output(["ip","-j","-4","addr","show","up","scope","global"],text=True))
+addresses={row["local"] for entry in entries for row in entry.get("addr_info",[]) if row.get("family")=="inet"}
+assert addresses, "host has no non-loopback IPv4 interface to check"
+for address in addresses:
+    try:
+        bad=socket.create_connection((address,int(generated["DEMO_PORT"])),timeout=2)
+    except OSError:
+        continue
+    bad.close()
+    raise AssertionError("demo ingress accepted a non-loopback host address")
 # The image config/history must not contain any generated runtime secret.
 image=app["Image"]
 metadata=subprocess.check_output(["docker","image","inspect",image])
@@ -65,7 +94,7 @@ for key in ("DEMO_DB_ADMIN_PASSWORD","DEMO_DB_APP_PASSWORD","DEMO_SEAL_KEY"):
 print(name)
 PY
 )
-printf 'Only a localhost app port on the shared internal metadata network: %s\n' "$network"
+printf 'Verified localhost-only relay, no non-loopback host access, app and metadata internal-only without default route: %s\n' "$network"
 image=$(docker inspect --format '{{.Image}}' "$app")
 # Verify the actual image filesystem, independently of Dockerfile source. The
 # ephemeral scan container is disconnected and receives only fixture secrets
