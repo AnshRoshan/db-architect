@@ -9,7 +9,7 @@ import type { TransformPlan } from "@/lib/transform";
 type Plan = Omit<TransformPlan, "runtime">;
 type Rows = Record<string, unknown>[];
 type Preview = { mode: "synthetic" | "live"; masked: boolean; input: Record<string, Rows>; output: Record<string, Rows>; notes: string };
-type Conn = { id: string; name: string; engine: string; status: string; hasCredentials?: boolean };
+type Conn = { purpose?:string; id: string; name: string; engine: string; status: string; hasCredentials?: boolean };
 type Tab = "decisions" | "mapping" | "schema" | "data" | "runbook";
 type Opts = { embed: "auto" | "none"; camelCase: boolean; arrays: "child_table" | "json" | "native"; nested: "flatten" | "json"; targetNamespace: string };
 
@@ -50,7 +50,7 @@ export default function TransformStudio({ scanId, projectId, canWrite, model, in
 
   useEffect(() => {
     if (!projectId) return;
-    fetch(`/api/v1/connections?projectId=${projectId}`).then((x) => x.json()).then((r) => setConns((r.connections ?? []).filter((c: Conn) => c.hasCredentials && c.status !== "revoked"))).catch(() => undefined);
+    fetch(`/api/v1/connections?projectId=${projectId}`).then((x) => x.json()).then((r) => setConns((r.connections ?? []).filter((c: Conn) => c.hasCredentials && c.status !== "revoked" && (!c.purpose||c.purpose==="architecture")))).catch(() => undefined);
   }, [projectId]);
 
   const optsKey = JSON.stringify(opts);

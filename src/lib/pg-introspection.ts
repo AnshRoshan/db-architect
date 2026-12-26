@@ -80,8 +80,8 @@ type ColRow = { rel: string; num: number; name: string; type: string; notnull: b
 type ConRow = { rel: string; name: string; type: string; cols: number[] | null; ref: string; refcols: number[] | null; del: string; upd: string; def: string | null };
 type IdxRow = { rel: string; name: string; is_unique: boolean; is_primary: boolean; is_valid: boolean; method: string; nkeys: number; cols: string[] | null; attnums: number[] | null; predicate: string | null; def: string; scans: number | null };
 
-export async function introspectPostgres(cfg: PgConnConfig, onStage?: (s: string) => void): Promise<SchemaModel> {
-  const pool = await openPool(cfg);
+export async function introspectPostgres(cfg: PgConnConfig, onStage?: (s: string) => void, approvedPool?: Pool): Promise<SchemaModel> {
+  const pool = approvedPool ?? await openPool(cfg);
   try {
     onStage?.("connecting");
     const ver = await pool.query("SHOW server_version");
@@ -129,7 +129,7 @@ export async function introspectPostgres(cfg: PgConnConfig, onStage?: (s: string
         id: eid, name: `${r.schema}.${r.name}`, shortName: r.name, namespace: r.schema, kind, engine: "postgres",
         fields: [], indexes: [], constraints: [], comment: r.comment ?? null,
         rowEstimate: kind === "table" || kind === "materialized_view" ? (typeof r.tuples === "number" && r.tuples >= 0 ? Math.round(r.tuples) : null) : null,
-        metadata: { isPgTable: r.kind === "r" || r.kind === "p", ...(r.kind === "p" ? { partitioned: true } : {}) },
+        metadata: { isPgTable: r.kind === "r" || r.kind === "p", pgRelationOid: r.oid, pgRelationKind: r.kind, ...(r.kind === "p" ? { partitioned: true } : {}) },
       };
       entByOid.set(r.oid, entity);
       colName.set(r.oid, new Map());

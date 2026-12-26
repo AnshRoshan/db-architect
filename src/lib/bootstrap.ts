@@ -199,6 +199,8 @@ CREATE TABLE IF NOT EXISTS data_flows (
 CREATE INDEX IF NOT EXISTS data_flows_project_idx ON data_flows (project_id);
 ALTER TABLE schema_scans ADD COLUMN IF NOT EXISTS data_store_id uuid REFERENCES data_stores(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS scans_store_idx ON schema_scans (data_store_id);
+ALTER TABLE database_connections ADD COLUMN IF NOT EXISTS purpose varchar(30) NOT NULL DEFAULT 'architecture';
+ALTER TABLE schema_scans ADD COLUMN IF NOT EXISTS live_analysis_binding text;
 CREATE TABLE IF NOT EXISTS redesign_blueprints (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

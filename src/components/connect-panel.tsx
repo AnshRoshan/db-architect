@@ -10,7 +10,7 @@ import { FIXTURE_ECOMMERCE_SQL, FIXTURE_MONGO_JSON, FIXTURE_MYSQL_SQL, FIXTURE_S
 import { FIXTURE_COMMERCE_MONGO_JSON, FIXTURE_MULTISCHEMA_SQL, FIXTURE_REDIS_JSON } from "@/lib/fixtures-polyglot";
 
 type Tab = "upload" | "postgres" | "mysql" | "mongodb" | "redis";
-type Conn = { id: string; name: string; engine: string; status: string; maskedConnection?: string; hasCredentials?: boolean; schemaSelection?: string };
+type Conn = { id: string; name: string; engine: string; status: string; maskedConnection?: string; hasCredentials?: boolean; schemaSelection?: string; purpose?: string };
 type Namespace = { name: string; tables: number; views: number; owner?: string | null; keys?: number };
 type Discovery = { kind: string; namespaces: Namespace[]; note?: string };
 export type StoreOption = { id: string; name: string; engine: string; role: string };
@@ -40,8 +40,9 @@ function detect(name: string, content: string): string | null {
 const input = "mt-1.5 w-full rounded-xl border border-line bg-elevated px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink-muted/60 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10";
 const label = "text-xs font-semibold text-ink-muted";
 
-export default function ConnectPanel({ projectId, stores, onImported, setMsg }: { projectId: string; stores: StoreOption[]; onImported: (scanId: string) => void; setMsg: (s: string) => void }) {
+export default function ConnectPanel({ projectId, stores, onImported, setMsg, canProvisionLive=false }: { canProvisionLive?:boolean; projectId: string; stores: StoreOption[]; onImported: (scanId: string) => void; setMsg: (s: string) => void }) {
   const [tab, setTab] = useState<Tab>("upload");
+  const [countOnly,setCountOnly]=useState(false);
   const [form, setForm] = useState({ host: "", port: "5432", database: "postgres", username: "", password: "", uri: "", sampleSize: "200", sslMode: "prefer", db: "0", maxKeys: "2000", match: "" });
   const [selection, setSelection] = useState("*");
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
@@ -64,6 +65,8 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg }: 
 
   function choose(t: Tab) {
     setTab(t);
+    if(countOnly)set("password","");
+    setCountOnly(false);
     setDiscovery(null);
     setSelection(t === "postgres" ? "*" : "");
     if (t === "postgres") setForm((f) => ({ ...f, port: "5432", database: f.database || "postgres" }));
@@ -101,9 +104,9 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg }: 
     setBusy("save");
     const b = liveBody();
     const name = `${engineLabel(tab)} · ${tab === "mongodb" ? form.database || "cluster" : tab === "redis" ? `${form.host}/db${Number(form.db) || 0}` : `${form.host}/${form.database}`}`;
-    const r = await post("/api/v1/connections", { projectId, name, ...b });
+    const r = await post("/api/v1/connections", { projectId, name, ...b, ...(countOnly?{purpose:"ask_data_count"}:{}) });
     setBusy(null);
-    if (r.connection) { setMsg("✓ Connection saved with AES-256-GCM encrypted credentials"); loadConns(); } else setMsg(`Save failed: ${r.error}`);
+    if (r.connection) { if(countOnly)set("password",""); setMsg("✓ Connection saved with AES-256-GCM encrypted credentials"); loadConns(); } else setMsg(`Save failed: ${r.error}`);
   }
   async function doImport() {
     if (!projectId) return setMsg("Select a project first");
@@ -202,17 +205,18 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg }: 
               {tab === "redis" ? <label className={label}>Logical database (SELECT n)<input value={form.db} onChange={(e) => set("db", e.target.value)} inputMode="numeric" className={input} /></label> : <label className={label}>Database<input value={form.database} onChange={(e) => set("database", e.target.value)} className={input} /></label>}
               <label className={label}>Username{tab === "redis" && " (ACL, optional)"}<input value={form.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" className={input} /></label>
               <label className={label}>Password{tab === "redis" && " (optional)"}<input type="password" value={form.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" className={input} /></label>
-              <label className={label}>TLS<select value={form.sslMode} onChange={(e) => set("sslMode", e.target.value)} className={input}>{tab !== "redis" && <option value="prefer">Prefer (try TLS)</option>}<option value="require">Require TLS</option><option value="disable">Disable</option></select></label>
+              <label className={label}>TLS<select disabled={countOnly} value={form.sslMode} onChange={(e) => set("sslMode", e.target.value)} className={input}>{tab !== "redis" && <option value="prefer">Prefer (try TLS)</option>}<option value="require">Require TLS</option><option value="disable">Disable</option></select></label>
               {tab === "redis" && <label className={label}>Keys to sample (100–20,000)<input value={form.maxKeys} onChange={(e) => set("maxKeys", e.target.value)} inputMode="numeric" className={input} /></label>}
               {tab === "redis" && <label className={`${label} sm:col-span-2`}>MATCH pattern (optional)<input value={form.match} onChange={(e) => set("match", e.target.value)} placeholder="* — or narrow it, e.g. session:*" className={`${input} font-mono`} /></label>}
             </div>
 
+            {tab==="postgres"&&canProvisionLive&&<label className="flex items-start gap-2.5 rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3 text-xs leading-5 text-ink"><input type="checkbox" className="mt-1" checked={countOnly} onChange={e=>{setCountOnly(e.target.checked);setDiscovery(null);set("password","");if(e.target.checked)set("sslMode","require");}}/><span><strong className="block">Dedicated Ask Data live-count connection</strong>Save credentials only. A deployment operator must approve the exact store and TLS-pinned source before a strict scan can run. This connection cannot be used for legacy tests, discovery or row sampling.</span></label>}
             {/* schema / database / logical-db picker */}
             <div className="rounded-xl border border-line bg-muted/40 p-4">
               <div className="flex flex-wrap items-center gap-2">
                 <FolderTree size={15} className="text-indigo-500" />
                 <span className="text-sm font-bold text-ink">{tab === "postgres" ? "Schemas to scan" : tab === "mysql" ? "Databases to scan" : "Logical databases to sample"}</span>
-                <button type="button" disabled={busy !== null} onClick={discover} className="ml-auto flex items-center gap-1.5 rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-xs font-semibold text-ink transition hover:border-indigo-400/60 disabled:opacity-50">{busy === "discover" ? <Loader2 size={13} className="animate-spin" /> : <Radar size={13} />}Discover {nsWord}s</button>
+                <button type="button" disabled={busy !== null||countOnly} onClick={discover} className="ml-auto flex items-center gap-1.5 rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-xs font-semibold text-ink transition hover:border-indigo-400/60 disabled:opacity-50">{busy === "discover" ? <Loader2 size={13} className="animate-spin" /> : <Radar size={13} />}Discover {nsWord}s</button>
               </div>
               <AnimatePresence initial={false}>{discovery && <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
                 <div className="mt-3 flex flex-wrap gap-1.5">{discovery.namespaces.map((n) => { const on = isPicked(n.name); return (
@@ -227,7 +231,7 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg }: 
               <p className="mt-1.5 text-[11px] leading-5 text-ink-muted">{tab === "postgres" ? <>Use <code>*</code> for every non-system schema, a list (<code>public, billing</code>), a glob (<code>tenant_*</code>) or exclusions (<code>*, !audit</code>). Cross-schema foreign keys are kept.</> : tab === "mysql" ? <>List several databases (<code>shop, billing</code>) or globs to model them as one store with cross-database foreign keys.</> : <>List logical databases (<code>db0, db2</code>) or <code>*</code>. Keys are sampled with SCAN — never KEYS.</>}</p>
             </div>
 
-            <Actions busy={busy} test={test} save={save} scan={scan} scanLabel={tab === "redis" ? "Sample & analyze" : "Run read-only scan"} />
+            {countOnly?<button type="button" disabled={busy!==null} onClick={save} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40">Save dedicated encrypted connection</button>:<Actions busy={busy} test={test} save={save} scan={scan} scanLabel={tab === "redis" ? "Sample & analyze" : "Run read-only scan"} />}
             <p className="text-[11px] leading-5 text-ink-muted">{tab === "postgres" ? "Reads pg_catalog only: needs CONNECT on the database. Statistics are optional — the analysis degrades honestly without them." : tab === "mysql" ? "Needs SELECT on information_schema for the chosen databases. Row counts are InnoDB estimates." : "Read-only commands only (SCAN, TYPE, TTL, MEMORY USAGE, HSCAN, GETRANGE). Values are inspected for shape and discarded; nothing but key patterns is stored."}</p>
           </div>}
         </div>
@@ -241,11 +245,12 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg }: 
               <div className="flex items-center gap-2"><EngineIcon engine={c.engine} size={14} /><b className="truncate text-xs text-ink">{c.name}</b><span className={`ml-auto h-2 w-2 shrink-0 rounded-full ${c.status === "healthy" ? "bg-emerald-500" : c.status === "revoked" || c.status === "error" ? "bg-red-500" : "bg-slate-400"}`} title={c.status} /></div>
               <div className="mt-1 truncate font-mono text-[10px] text-ink-muted">{c.maskedConnection}</div>
               {c.engine !== "mongodb" && c.schemaSelection && <div className="mt-1 truncate text-[10px] text-ink-muted">scans: <code className="font-mono text-ink">{c.schemaSelection}</code></div>}
+              {c.purpose==="ask_data_count"&&<p className="mt-2 text-[11px] leading-5 font-medium text-indigo-600 dark:text-indigo-300">Live count only · exact operator-approved datastore required</p>}
               <div className="mt-2 flex flex-wrap gap-1.5">
-                <button disabled={busy !== null || !c.hasCredentials} onClick={() => testSaved(c.id)} className="rounded-lg bg-elevated px-2 py-1 text-[11px] font-semibold text-ink ring-1 ring-line disabled:opacity-40">{busy === c.id ? "…" : "Test"}</button>
-                {c.engine !== "mongodb" && <button disabled={busy !== null || !c.hasCredentials} onClick={() => discoverSaved(c)} className="rounded-lg bg-elevated px-2 py-1 text-[11px] font-semibold text-ink ring-1 ring-line disabled:opacity-40">{namespaceLabel(c.engine) === "schema" ? "Schemas" : "Databases"}</button>}
-                <button disabled={busy !== null || !c.hasCredentials} onClick={() => scanSaved(c.id)} className="rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-40">Scan again</button>
-                {c.hasCredentials && <button onClick={() => revoke(c.id)} className="ml-auto rounded-lg px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400">Revoke</button>}
+                {c.purpose!=="ask_data_count"&&<button disabled={busy !== null || !c.hasCredentials} onClick={() => testSaved(c.id)} className="rounded-lg bg-elevated px-2 py-1 text-[11px] font-semibold text-ink ring-1 ring-line disabled:opacity-40">{busy === c.id ? "…" : "Test"}</button>}
+                {c.purpose!=="ask_data_count" && c.engine !== "mongodb" && <button disabled={busy !== null || !c.hasCredentials} onClick={() => discoverSaved(c)} className="rounded-lg bg-elevated px-2 py-1 text-[11px] font-semibold text-ink ring-1 ring-line disabled:opacity-40">{namespaceLabel(c.engine) === "schema" ? "Schemas" : "Databases"}</button>}
+                <button disabled={busy !== null || !c.hasCredentials || (c.purpose==="ask_data_count"&&(!canProvisionLive||storeTarget==="auto"||storeTarget==="new"))} onClick={() => scanSaved(c.id)} className="rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-40">{c.purpose==="ask_data_count"?"Approved strict scan":"Scan again"}</button>
+                {c.hasCredentials && (c.purpose!=="ask_data_count"||canProvisionLive) && <button onClick={() => revoke(c.id)} className="ml-auto rounded-lg px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400">Revoke</button>}
               </div>
               {open && savedDiscovery && <div className="mt-2.5 border-t border-line pt-2.5">
                 <div className="flex flex-wrap gap-1">{savedDiscovery.found.namespaces.map((n) => { const on = savedDiscovery.picked.includes(n.name); return <button key={n.name} onClick={() => setSavedDiscovery({ ...savedDiscovery, picked: on ? savedDiscovery.picked.filter((x) => x !== n.name) : [...savedDiscovery.picked, n.name] })} aria-pressed={on} className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] ${on ? "border-indigo-400/70 bg-indigo-500/12 text-ink" : "border-line text-ink-muted"}`}>{n.name} <span className="text-ink-muted">{n.keys ?? n.tables}</span></button>; })}</div>

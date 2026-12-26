@@ -29,6 +29,7 @@ export async function POST(req: Request) {
       const rows = await db.select().from(databaseConnections).where(eq(databaseConnections.id, id)).limit(1);
       if (!rows.length) return NextResponse.json({ error: "Connection not found" }, { status: 404 });
       await requireProject(rows[0].projectId, "write");
+      if(rows[0].purpose!=="architecture") return NextResponse.json({error:"Live-count-only credentials cannot be used by legacy schema discovery. Use an approved strict scan."},{status:403});
       if (!rows[0].secretCiphertext) return NextResponse.json({ error: "Connection has no stored credentials; rotate them first" }, { status: 400 });
       engine = parseEngine(rows[0].engine);
       creds = decryptCredentials<Record<string, unknown>>(rows[0].secretCiphertext);

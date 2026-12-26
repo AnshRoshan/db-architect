@@ -22,6 +22,7 @@ export async function POST(req: Request) {
       if (!rows.length) return NextResponse.json({ error: "Connection not found" }, { status: 404 });
       const row = rows[0];
       const access = await requireProject(row.projectId, "admin");
+      if(row.purpose!=="architecture") return NextResponse.json({error:"Live-count-only credentials cannot be used by legacy connection tests. Use an approved strict scan."},{status:403});
       const adapter = getAdapter(parseEngine(row.engine));
       const result = await adapter.test(decryptCredentials<Record<string, unknown>>(row.secretCiphertext));
       await db.update(databaseConnections).set({ status: result.ok ? "healthy" : "error", lastTestedAt: new Date(), lastTestResult: result }).where(eq(databaseConnections.id, row.id));
