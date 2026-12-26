@@ -43,7 +43,10 @@ async function main() {
   const adapter=getAdapter("mysql");
   requireCheck(adapter.live&&adapter.engine==="mysql"&&!adapter.validate(cfg).ok,"loopback refused without allowlist");
   process.env.DB_ARCHITECT_HOST_ALLOWLIST=host;
-  requireCheck(adapter.validate(cfg).ok, "explicit fixture loopback allowed");
+  delete process.env.DB_ARCHITECT_MYSQL_LOCAL_PLAINTEXT_PORTS;
+  requireCheck(!adapter.validate(cfg).ok, "loopback also requires exact port approval");
+  process.env.DB_ARCHITECT_MYSQL_LOCAL_PLAINTEXT_PORTS=String(port);
+  requireCheck(adapter.validate(cfg).ok, "explicit fixture loopback and port allowed");
   const creds=adapter.credentials(cfg);
   requireCheck(!JSON.stringify(adapter.display(cfg)).includes(password), "display masks generated password");
 
@@ -71,7 +74,7 @@ async function main() {
 
   phase="live adapter connection and discovery";
   const connection=await adapter.test(creds);
-  requireCheck(connection.ok&&typeof connection.version==="string"&&/^8\.4\.13(?:[.-]|$)/.test(connection.version),"pinned server connection succeeds");
+  requireCheck(connection.ok&&connection.transportProfile==="local_plaintext"&&typeof connection.version==="string"&&/^8\.4\.13(?:[.-]|$)/.test(connection.version),"pinned server connection succeeds");
   const wrong=await adapter.test({...creds,password:"0".repeat(64)});
   requireCheck(!wrong.ok&&!JSON.stringify(wrong).includes("0".repeat(64)),"bad fixture login fails without echo");
   const discovered=await adapter.discover(creds);

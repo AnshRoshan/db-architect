@@ -1,3 +1,4 @@
+import { mysqlTransport, type MysqlTransport } from "./mysql-transport";
 import { Pool, type PoolClient } from "pg";
 import { postgresTransport, type PgTransport, type PgTransportProfile } from "./postgres-transport";
 import { mongoPublicError, mongoPublicMetadata, withMongoClient } from "./mongo-privacy";
@@ -191,20 +192,28 @@ export async function resolvePgSsl(cfg: PgConnConfig): Promise<PgTransport["ssl"
 // ─── MySQL (read-only introspection) ───────────────────────────────
 export interface MysqlConnConfig { host: string; port: number; database: string; username: string; password: string; sslMode?: string }
 
-async function mysqlConnect(cfg: MysqlConnConfig) {
+async function mysqlConnect(cfg: MysqlConnConfig, transport = mysqlTransport(cfg)) {
+  if (!validateHost(cfg.host).ok) throw new Error("MySQL host denied by the deployment host policy.");
   const mysql = await import("mysql2/promise");
-  return mysql.createConnection({ host: cfg.host, port: cfg.port, user: cfg.username, password: cfg.password, database: cfg.database || undefined, connectTimeout: 8000, ssl: cfg.sslMode === "require" ? { rejectUnauthorized: false } : undefined });
+  // Driver handshake errors can contain source addresses, certificate names or
+  // login identities. Do not return/store the original error or attempt fallback.
+  try {
+    return await mysql.createConnection({ host: cfg.host, port: cfg.port, user: cfg.username, password: cfg.password, database: cfg.database || undefined, connectTimeout: 8000, ssl: transport.ssl });
+  } catch {
+    throw new Error(transport.profile === "verified_tls"
+      ? "MySQL connection failed. Check DNS, deployment trust, TLS support and credentials."
+      : "MySQL local connection failed. Check the approved port and credentials.");
+  }
 }
 
-export async function testMysqlConnection(cfg: MysqlConnConfig): Promise<{ ok: boolean; version?: string; latencyMs: number; error?: string }> {
+export async function testMysqlConnection(cfg: MysqlConnConfig): Promise<{ ok: boolean; version?: string; latencyMs: number; error?: string; transportProfile?: MysqlTransport["profile"] }> {
   const t0 = Date.now();
-  const hv = validateHost(cfg.host);
-  if (!hv.ok) return { ok: false, latencyMs: 0, error: hv.reason };
   let conn: Awaited<ReturnType<typeof mysqlConnect>> | null = null;
   try {
-    conn = await mysqlConnect(cfg);
+    const transport = mysqlTransport(cfg);
+    conn = await mysqlConnect(cfg, transport);
     const [rows] = await conn.query("SELECT VERSION() AS v");
-    return { ok: true, version: (rows as { v: string }[])[0]?.v, latencyMs: Date.now() - t0 };
+    return { ok: true, version: (rows as { v: string }[])[0]?.v, latencyMs: Date.now() - t0, transportProfile: transport.profile };
   } catch (e) {
     return { ok: false, latencyMs: Date.now() - t0, error: sanitizeDbError(e) };
   } finally {
@@ -213,8 +222,6 @@ export async function testMysqlConnection(cfg: MysqlConnConfig): Promise<{ ok: b
 }
 
 export async function introspectMysql(cfg: MysqlConnConfig, onStage?: (s: string) => void): Promise<SchemaModel> {
-  const hv = validateHost(cfg.host);
-  if (!hv.ok) throw new Error(hv.reason);
   const conn = await mysqlConnect(cfg);
   try {
     onStage?.("connecting");
@@ -310,8 +317,6 @@ export async function samplePostgres(cfg: PgConnConfig, e: SampleEntity, limit: 
 }
 
 export async function sampleMysql(cfg: MysqlConnConfig, e: SampleEntity, limit: number, where?: SampleWhere): Promise<Row[]> {
-  const hv = validateHost(cfg.host);
-  if (!hv.ok) throw new Error(hv.reason);
   const conn = await mysqlConnect(cfg);
   const id = (s: string) => "`" + s.replace(/`/g, "``") + "`";
   try {
@@ -337,8 +342,6 @@ export async function sampleMongo(cfg: MongoConnConfig, e: SampleEntity, limit: 
 
 /** MySQL "schemas" are databases: list the non-system ones with how much they contain. */
 export async function listMysqlDatabases(cfg: MysqlConnConfig): Promise<{ name: string; tables: number; views: number }[]> {
-  const hv = validateHost(cfg.host);
-  if (!hv.ok) throw new Error(hv.reason);
   const conn = await mysqlConnect(cfg);
   try {
     const [rows] = await conn.query(

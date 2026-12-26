@@ -78,7 +78,7 @@ export async function POST(req: Request) {
       username: shown.username,
       ...encrypted,
       maskedConnection: shown.masked,
-      sslMode: engine === "postgres" ? String(credentials.sslMode) : String(body.sslMode ?? "prefer"),
+      sslMode: engine === "postgres" || engine === "mysql" ? String(credentials.sslMode) : String(body.sslMode ?? "prefer"),
       schemaSelection: String(body.schemaSelection ?? body.schema ?? (engine === "postgres" ? "*" : "")).slice(0, 2000),
       readOnly: true,
       purpose,
@@ -108,8 +108,8 @@ export async function PATCH(req: Request) {
       await audit(access.project.id, user.email, "connection.revoke", "connection", row.id, {});
       return NextResponse.json({ connection: safeConnection(row) });
     }
-    const pgArchitecture = rows[0].engine === "postgres" && rows[0].purpose === "architecture";
-    if (pgArchitecture && !rows[0].secretCiphertext) return NextResponse.json({ error: "Connection credentials have been revoked; create a new connection" }, { status: 400 });
+    const sqlArchitecture = (rows[0].engine === "postgres" || rows[0].engine === "mysql") && rows[0].purpose === "architecture";
+    if (sqlArchitecture && !rows[0].secretCiphertext) return NextResponse.json({ error: "Connection credentials have been revoked; create a new connection" }, { status: 400 });
     const existing = rows[0].engine === "mongodb" ? mongoCredentials(rows[0].secretCiphertext) : decryptCredentials<Record<string, unknown>>(rows[0].secretCiphertext);
     const next = { ...existing };
     if (rows[0].engine === "mongodb") {
@@ -120,26 +120,27 @@ export async function PATCH(req: Request) {
       if (body.password) next.password = String(body.password);
       if (body.username) next.username = String(body.username);
       if (body.host) {
+        if (rows[0].engine === "mysql" && typeof body.host !== "string") return NextResponse.json({ error: "MySQL requires a DNS host name or explicit local endpoint" }, { status: 400 });
         const valid = validateHost(String(body.host));
-        if (!valid.ok) return NextResponse.json({ error: valid.reason }, { status: 400 });
+        if (!valid.ok) return NextResponse.json({ error: rows[0].engine === "mysql" ? "MySQL host denied by the deployment host policy." : valid.reason }, { status: 400 });
         next.host = String(body.host);
       }
     }
-    let postgresDisplay: { host: string; port: number | null; database: string; username: string | null; maskedConnection: string; sslMode: string; lastTestedAt: null; lastTestResult: null } | undefined;
-    if (pgArchitecture) {
+    let sqlDisplay: { host: string; port: number | null; database: string; username: string | null; maskedConnection: string; sslMode: string; lastTestedAt: null; lastTestResult: null } | undefined;
+    if (sqlArchitecture) {
       if (body.sslMode !== undefined) {
         if (body.sslMode !== "verify-full" && body.sslMode !== "disable") return NextResponse.json({ error: "Choose verified TLS or an operator-approved local plaintext port" }, { status: 400 });
         next.sslMode = body.sslMode;
       }
-      const adapter = getAdapter("postgres");
+      const adapter = getAdapter(parseEngine(rows[0].engine));
       const valid = adapter.validate(next);
       if (!valid.ok) return NextResponse.json({ error: valid.reason }, { status: 400 });
       const shown = adapter.display(next);
-      postgresDisplay = { host: shown.host, port: shown.port, database: shown.database, username: shown.username, maskedConnection: shown.masked, sslMode: String(next.sslMode ?? "verify-full"), lastTestedAt: null, lastTestResult: null };
+      sqlDisplay = { host: shown.host, port: shown.port, database: shown.database, username: shown.username, maskedConnection: shown.masked, sslMode: String(next.sslMode ?? "verify-full"), lastTestedAt: null, lastTestResult: null };
     }
     const encrypted = encryptCredentials(next);
-    const [row] = await db.update(databaseConnections).set({ ...encrypted, name: String(body.name ?? rows[0].name).slice(0, 200), status: "created", ...(rows[0].engine === "mongodb" ? { ...mongoPublicMetadata(), lastTestedAt: null, lastTestResult: null } : {}), ...postgresDisplay }).where(and(eq(databaseConnections.id, rows[0].id), eq(databaseConnections.projectId, access.project.id), ...(pgArchitecture ? [eq(databaseConnections.secretCiphertext, rows[0].secretCiphertext!)] : []))).returning();
-    if (!row && pgArchitecture) return NextResponse.json({ error: "Connection changed; refresh and try again" }, { status: 409 });
+    const [row] = await db.update(databaseConnections).set({ ...encrypted, name: String(body.name ?? rows[0].name).slice(0, 200), status: "created", ...(rows[0].engine === "mongodb" ? { ...mongoPublicMetadata(), lastTestedAt: null, lastTestResult: null } : {}), ...sqlDisplay }).where(and(eq(databaseConnections.id, rows[0].id), eq(databaseConnections.projectId, access.project.id), ...(sqlArchitecture ? [eq(databaseConnections.secretCiphertext, rows[0].secretCiphertext!)] : []))).returning();
+    if (!row && sqlArchitecture) return NextResponse.json({ error: "Connection changed; refresh and try again" }, { status: 409 });
     await audit(access.project.id, user.email, "connection.rotate", "connection", row.id, {});
     return NextResponse.json({ connection: safeConnection(row) });
   } catch (e) {

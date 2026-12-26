@@ -7,6 +7,7 @@ on:
       - '.github/workflows/mysql-conformance.yml'
       - 'scripts/conformance/mysql*'
       - 'docs/MYSQL_CONFORMANCE.md'
+      - 'src/lib/mysql-transport.ts'
       - 'src/lib/connectors.ts'
       - 'src/lib/introspection.ts'
       - 'src/lib/pg-introspection.ts'

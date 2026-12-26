@@ -457,12 +457,13 @@ starts. See [`.env.example`](.env.example) for the annotated list.
 | `DB_ARCHITECT_SECRET` | Production | Key that seals connection credentials (AES-256-GCM) |
 | `DB_ARCHITECT_HOST_ALLOWLIST` | No | Hosts permitted past the textual host admission guard |
 | `DB_ARCHITECT_PG_LOCAL_PLAINTEXT_PORTS` | Local-only opt-in | Exact approved PostgreSQL plaintext ports on literal 127.0.0.1 |
+| `DB_ARCHITECT_MYSQL_LOCAL_PLAINTEXT_PORTS` | Local-only opt-in | Exact approved MySQL plaintext ports on literal 127.0.0.1 |
 | `NODE_EXTRA_CA_CERTS` | Private TLS CA only | Approved CA certificate file, configured before Node starts |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | No | Provider-backed assistant |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | No | Provider-backed assistant |
 
-PostgreSQL architecture connections require verified TLS by default. Read the
-[transport policy and migration guide](docs/POSTGRES_TRANSPORT.md) before
+PostgreSQL and MySQL architecture connections require verified TLS by default. Read the
+[PostgreSQL](docs/POSTGRES_TRANSPORT.md) or [MySQL migration guide](docs/MYSQL_TRANSPORT.md) before
 upgrading existing deployments. The dedicated Ask Data COUNT pilot has an
 independent approval and pinned transport policy.
 

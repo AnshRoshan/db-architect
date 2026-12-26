@@ -93,3 +93,5 @@ production connector credentials, metadata schema, or authorization.
 References: [Official MySQL container](https://hub.docker.com/_/mysql),
 [MySQL information schema visibility](https://dev.mysql.com/doc/refman/8.4/en/information-schema-introduction.html),
 [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+
+The local fixture is explicitly approved for its one dynamically assigned plaintext port; this is not a remote deployment setting. After the existing metadata and composite-FK assertions, the same container requires TLS for its reader. Fresh Node processes run the native adapter against (1) a matching localhost certificate signed by an operator-trusted disposable CA, (2) the same certificate without that CA, and (3) a trusted certificate for an unrelated name. Only (1) may return a verified profile. No system trust or real database is used. See [MySQL transport and migration](MYSQL_TRANSPORT.md).

@@ -63,7 +63,7 @@ describe("architecture PostgreSQL verified transport policy", () => {
     for (const sslMode of ["unknown", "", "VERIFY-FULL", ["require"], { rejectUnauthorized: false }, false]) {
       expect(adapter.validate({ ...fixture, sslMode }).ok).toBe(false);
     }
-    expect(getAdapter("mysql").credentials(fixture).sslMode).toBe("prefer");
+    expect(getAdapter("mysql").credentials(fixture).sslMode).toBe("verify-full");
     expect(getAdapter("redis").credentials(fixture).sslMode).toBe("disable");
     expect(pg.config).not.toHaveBeenCalled();
   });

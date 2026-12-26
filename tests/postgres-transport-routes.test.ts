@@ -132,6 +132,19 @@ describe("PG architecture saved transport lifecycle (synthetic, no sockets)", ()
     expect(state.update).not.toHaveBeenCalled();
     expect(state.decrypt).not.toHaveBeenCalled();
   });
+  it("uses MySQL verified defaults and never stamps a previous credential generation healthy", async () => {
+    expect((await create(req({ ...creds, projectId, engine: "mysql", sslMode: undefined }))).status).toBe(201);
+    expect(state.insert).toHaveBeenCalledWith(expect.objectContaining({ engine: "mysql", sslMode: "verify-full" }));
+    state.rows = [{ ...rawRow(), engine: "mysql" }];
+    expect((await patch(req({ connectionId: id, sslMode: "verify-full" }, "PATCH"))).status).toBe(200);
+    expect(state.update).toHaveBeenCalledWith(expect.objectContaining({ status: "created", lastTestedAt: null, lastTestResult: null }));
+    vi.spyOn(getAdapter("mysql"), "test").mockResolvedValue({ ok: true, latencyMs: 0, transportProfile: "verified_tls" });
+    state.conflict = true;
+    expect((await testSaved(req({ connectionId: id }))).status).toBe(409);
+    expect(generationParams()).toEqual([id, projectId, oldCipher]);
+    state.rows = [{ ...rawRow(), engine: "mysql", status: "revoked", secretCiphertext: null }];
+    expect((await testSaved(req({ connectionId: id }))).status).toBe(400);
+  });
   it("preserves the dedicated COUNT require-TLS contract and rejects legacy tests", async () => {
     const res = await create(req({ projectId, engine: "postgres", ...creds, sslMode: "require", purpose: "ask_data_count" }, "POST", true));
     expect(res.status).toBe(201);

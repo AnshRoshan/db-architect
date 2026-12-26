@@ -1,0 +1,9 @@
+# MySQL architecture connection transport
+
+Use the DNS name listed on the database server certificate. New connections default to verified TLS. Old saved `prefer` and `require` values are read as **verified TLS**, not negotiated or unverified transport. The adapter verifies the certificate chain and configured DNS name on every test, discovery, schema scan, and row-preview connection. Failure ends the attempt; there is no plaintext retry.
+
+**Compatibility change:** literal IPs (including IPv6), old plaintext-only endpoints, mismatched server certificates and unknown private roots will no longer work in verified mode. Configure a matching DNS name, install your deployment CA at process startup (e.g. Node's `NODE_EXTRA_CA_CERTS`), restart and retest. Do not supply a private key, CA or TLS override in an API request. No saved secrets are rewritten in bulk. The admin's **Use verified TLS** updates the stored profile, discards stale test evidence, and still requires a new successful test. Old “healthy” results without a transport profile are not evidence of verification.
+
+**Local development only:** `sslMode: "disable"` requires all three: exact host `127.0.0.1`, that literal in `DB_ARCHITECT_HOST_ALLOWLIST`, and the specific port in `DB_ARCHITECT_MYSQL_LOCAL_PLAINTEXT_PORTS` (comma-separated decimal integers, 1–65535). Invalid lists fail closed. Use only a trusted local process: plaintext does not authenticate the server. An application database URL, DNS alias, wildcard or PostgreSQL plaintext permission is not approval. This exception is off by default.
+
+The pinned mysql2 driver supplies the requested DNS name for verification on its TLS socket; we do not claim verification of an IP SAN. This policy does not replace host admission or network isolation. It does not change PostgreSQL/Ask Data COUNT, Redis or MongoDB. See [disposable MySQL conformance](MYSQL_CONFORMANCE.md).

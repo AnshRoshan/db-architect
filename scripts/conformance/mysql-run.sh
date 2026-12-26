@@ -21,7 +21,9 @@ reader_pw=$(openssl rand -hex 32)
 printf '::add-mask::%s\n::add-mask::%s\n' "$root_pw" "$reader_pw"
 network=
 container=
+tlsdir=
 cleanup(){
+  [ -z "$tlsdir" ] || { rm -f -- "$tlsdir"/*.pem "$tlsdir"/*.csr "$tlsdir"/*.ext; rmdir -- "$tlsdir"; }
   [ -z "$container" ] || docker rm -fv "$container" >/dev/null 2>&1 || :
   [ -z "$network" ] || docker network rm "$network" >/dev/null 2>&1 || :
 }
@@ -90,8 +92,47 @@ docker exec -i --env "MYSQL_PWD=$root_pw" "$container" mysql --protocol=socket -
     "GRANT REFERENCES ON fixtureexcluded.* TO 'dba_conformance'@'%';" \
     "GRANT SHOW VIEW ON fixturesales.order_summary TO 'dba_conformance'@'%';"
 } | docker exec -i --env "MYSQL_PWD=$root_pw" "$container" mysql --protocol=socket -uroot
-unset root_pw
 # No inherited application config, token, database URL or provider key.
 env -i PATH="$PATH" HOME="$HOME" GITHUB_ACTIONS=true MYSQL_CONFORMANCE=disposable-hosted \
   MYSQL_CONFORMANCE_PORT="$port" MYSQL_CONFORMANCE_PASSWORD="$reader_pw" \
   timeout 120s bun --no-install --no-env-file "$here/mysql.ts"
+
+# Separate fresh Node processes: NODE_EXTRA_CA_CERTS is read at startup.
+# Never add fixture roots to the OS trust store or change external DNS.
+tlsdir=$(mktemp -d)
+umask 077
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=DB Architect fixture root' \
+  -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+  -keyout "$tlsdir/root-key.pem" -out "$tlsdir/root.pem" >/dev/null 2>&1
+install_fixture_leaf(){
+  dns=$1
+  serial=$2
+  days=$3
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=$dns" -keyout "$tlsdir/server-key.pem" -out "$tlsdir/server.csr" >/dev/null 2>&1
+  printf '%s\n' "subjectAltName=DNS:$dns" 'basicConstraints=critical,CA:FALSE' 'extendedKeyUsage=serverAuth' 'keyUsage=digitalSignature,keyEncipherment' > "$tlsdir/server.ext"
+  openssl x509 -req -in "$tlsdir/server.csr" -days "$days" -CA "$tlsdir/root.pem" -CAkey "$tlsdir/root-key.pem" \
+    -set_serial "$serial" -extfile "$tlsdir/server.ext" -out "$tlsdir/server-cert.pem" >/dev/null 2>&1
+  # Only the public CA and disposable server pair enter the disposable volume.
+  for file in ca.pem server-cert.pem server-key.pem; do
+    origin=$file
+    if [ "$file" = ca.pem ]; then origin=root.pem; fi
+    docker exec -i --user mysql "$container" sh -c 'umask 077; cat > "/var/lib/mysql/$1"' sh "$file" < "$tlsdir/$origin"
+  done
+  docker exec --env "MYSQL_PWD=$root_pw" "$container" mysql --protocol=socket -uroot -e 'ALTER INSTANCE RELOAD TLS'
+}
+probe(){
+  mode=$1
+  shift
+  env -i PATH="$PATH" HOME="$HOME" GITHUB_ACTIONS=true MYSQL_CONFORMANCE=disposable-hosted \
+    MYSQL_CONFORMANCE_PORT="$port" MYSQL_CONFORMANCE_PASSWORD="$reader_pw" DB_ARCHITECT_HOST_ALLOWLIST=localhost \
+    MYSQL_TLS_CASE="$mode" "$@" timeout 90s node --dns-result-order=ipv4first node_modules/vitest/vitest.mjs run --config scripts/conformance/mysql-tls.vitest.config.mts
+}
+# The adapter's positive check cannot pass through a plaintext fallback.
+docker exec --env "MYSQL_PWD=$root_pw" "$container" mysql --protocol=socket -uroot \
+  -e "ALTER USER 'dba_conformance'@'%' REQUIRE SSL"
+install_fixture_leaf localhost 101 2
+probe trusted "NODE_EXTRA_CA_CERTS=$tlsdir/root.pem"
+probe untrusted
+install_fixture_leaf wrong.fixture.invalid 102 2
+probe wrong-name "NODE_EXTRA_CA_CERTS=$tlsdir/root.pem"
+unset root_pw reader_pw
