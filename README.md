@@ -1,9 +1,13 @@
 <div align="center">
 
+<a href="https://anshroshan.github.io/db-architect/"><img src="website/assets/mark.svg" width="52" height="52" alt="DB Architect website"></a>
+
 # DB Architect
 
 **Database-agnostic architecture intelligence.**
 Every schema. Every datastore. One architecture.
+
+**[Website](https://anshroshan.github.io/db-architect/) · [Architecture](https://anshroshan.github.io/db-architect/architecture.html) · [Get started](https://anshroshan.github.io/db-architect/start.html)**
 
 [![CI](https://github.com/AnshRoshan/db-architect/actions/workflows/ci.yml/badge.svg)](https://github.com/AnshRoshan/db-architect/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/AnshRoshan/db-architect/actions/workflows/codeql.yml/badge.svg)](https://github.com/AnshRoshan/db-architect/actions/workflows/codeql.yml)
@@ -229,7 +233,7 @@ the top few are finished before the next one starts.
 ### Requirements
 
 - [Bun](https://bun.sh) 1.4+ (or Node.js 20.9+ with npm)
-- PostgreSQL 14+ — optional for the demo, required for live features
+- PostgreSQL 14+ — application metadata database, required for the interactive demo, sign-in, workspaces and live features
 
 ### Install and run
 
@@ -239,15 +243,18 @@ cd db-architect
 
 bun install --frozen-lockfile
 
-cp .env.example .env.local     # set DATABASE_URL
+cp .env.example .env.local     # set DATABASE_URL to your application metadata database
 bun run dev
 ```
 
 Open <http://localhost:3000>.
 
-> **No database yet?** The landing page has a one-click **demo workspace** with a
-> seeded PostgreSQL (8 schemas), a MongoDB and a Redis. Sign-up, workspaces and
-> live connections need `DATABASE_URL`.
+> **Start with the synthetic demo:** Once `DATABASE_URL` points to your
+> application metadata PostgreSQL database, open the demo workspace from the
+> local landing page. It seeds sample PostgreSQL (8 schemas), MongoDB and Redis
+> models; no separate source database or AI provider key is needed.
+> The landing page itself can render without `DATABASE_URL`, but the
+> interactive demo, sign-in and workspaces cannot.
 
 The application schema is **bootstrapped automatically** on first use — there is
 no `drizzle-kit push` step to remember.
@@ -281,7 +288,7 @@ annotated list.
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `DATABASE_URL` | For live features | Application PostgreSQL connection string |
+| `DATABASE_URL` | Demo, sign-in, workspaces and live features | Application metadata PostgreSQL connection string |
 | `DB_ARCHITECT_SECRET` | Production | Key that seals connection credentials (AES-256-GCM) |
 | `DB_ARCHITECT_HOST_ALLOWLIST` | No | Hosts permitted past the SSRF guard |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | No | Provider-backed assistant |
