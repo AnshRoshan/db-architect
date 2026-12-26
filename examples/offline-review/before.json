@@ -1,0 +1,228 @@
+{
+  "format": "db-architect.pg-review-input",
+  "version": 1,
+  "engine": "postgres",
+  "scope": {
+    "store": "sample_shop",
+    "includedNamespaces": [
+      "auth",
+      "public",
+      "sales"
+    ],
+    "excludedNamespaces": [],
+    "coverage": "complete_subset"
+  },
+  "entities": [
+    {
+      "name": "auth.accounts",
+      "kind": "table",
+      "fields": [
+        {
+          "name": "tenant_id",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "account_id",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "legacy_note",
+          "type": "text",
+          "nullable": true
+        }
+      ],
+      "indexes": [],
+      "constraints": [
+        {
+          "name": "accounts_pkey",
+          "kind": "primary_key",
+          "columns": [
+            "tenant_id",
+            "account_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sales.orders",
+      "kind": "table",
+      "fields": [
+        {
+          "name": "order_id",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "tenant_id",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "account_id",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "billing_tenant",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "billing_account",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "total",
+          "type": "numeric(12,2)",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "orders_account_idx",
+          "columns": [
+            "tenant_id",
+            "account_id"
+          ],
+          "unique": false,
+          "method": "btree"
+        },
+        {
+          "name": "orders_billing_idx",
+          "columns": [
+            "billing_tenant",
+            "billing_account"
+          ],
+          "unique": false,
+          "method": "btree"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "orders_pkey",
+          "kind": "primary_key",
+          "columns": [
+            "order_id"
+          ]
+        },
+        {
+          "name": "orders_account_fk",
+          "kind": "foreign_key",
+          "columns": [
+            "tenant_id",
+            "account_id"
+          ],
+          "referencedEntity": "auth.accounts",
+          "referencedColumns": [
+            "tenant_id",
+            "account_id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        },
+        {
+          "name": "orders_billing_fk",
+          "kind": "foreign_key",
+          "columns": [
+            "billing_tenant",
+            "billing_account"
+          ],
+          "referencedEntity": "auth.accounts",
+          "referencedColumns": [
+            "tenant_id",
+            "account_id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        }
+      ]
+    },
+    {
+      "name": "sales.line_items",
+      "kind": "table",
+      "fields": [
+        {
+          "name": "line_id",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "order_id",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "line_items_order_idx",
+          "columns": [
+            "order_id"
+          ],
+          "unique": false,
+          "method": "btree"
+        }
+      ],
+      "constraints": [
+        {
+          "name": "line_items_pkey",
+          "kind": "primary_key",
+          "columns": [
+            "line_id"
+          ]
+        },
+        {
+          "name": "line_items_order_fk",
+          "kind": "foreign_key",
+          "columns": [
+            "order_id"
+          ],
+          "referencedEntity": "sales.orders",
+          "referencedColumns": [
+            "order_id"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "NO ACTION"
+        }
+      ]
+    },
+    {
+      "name": "public.archived_imports",
+      "kind": "table",
+      "fields": [
+        {
+          "name": "batch_key",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "old_payload",
+          "type": "jsonb",
+          "nullable": true
+        }
+      ],
+      "indexes": [],
+      "constraints": [
+        {
+          "name": "archived_imports_pkey",
+          "kind": "primary_key",
+          "columns": [
+            "batch_key"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -44,6 +44,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "check": "bun run lint && bun run typecheck && bun run test",
+    "review": "bun --no-install --no-env-file scripts/review-schema.ts",
     "e2e": "node e2e/architecture.e2e.mjs",
     "e2e:auth": "node e2e/auth.e2e.mjs",
     "db:generate": "drizzle-kit generate",
