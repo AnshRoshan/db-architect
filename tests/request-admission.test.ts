@@ -73,13 +73,14 @@ describe("API proxy request admission", () => {
   });
 
   it("rejects foreign, null, invalid and contradictory browser context for ambient cookies", () => {
-    for (const headers of [
+    const contexts: Record<string, string>[] = [
       foreign, { origin: other, "sec-fetch-site": "cross-site" }, { origin: other },
       { origin: "null" }, { origin: "null", "sec-fetch-site": "same-origin" },
       { origin: own + "/path" }, { origin: own + ", " + other },
       { origin: own, "sec-fetch-site": "cross-site" }, { origin: own, "sec-fetch-site": "same-site" },
       { "sec-fetch-site": "none" }, { "sec-fetch-site": "invalid" }, { "sec-fetch-site": "same-site" },
-    ]) {
+    ];
+    for (const headers of contexts) {
       denied(ordinary("POST", "/api/v1/projects", { ...json, cookie, ...headers }), 403);
     }
     denied(ordinary("DELETE", "/api/v1/projects", { ...foreign, cookie }), 403);
@@ -104,8 +105,9 @@ describe("API proxy request admission", () => {
   });
 
   it("never admits public auth cookie operations or an unknown route on an unverified token-shaped header", () => {
+    const credentialHeaders: Record<string, string>[] = [{ authorization: "Bearer " + token }, { "x-dba-session": token }];
     for (const path of ["/api/v1/auth", "/api/v1/future", "/api/v1/scans/invalid"]) {
-      for (const header of [{ authorization: "Bearer " + token }, { "x-dba-session": token }]) {
+      for (const header of credentialHeaders) {
         denied(ordinary("POST", path, { ...json, ...foreign, cookie, ...header }), 403);
         denied(ordinary("POST", path, { ...json, cookie, ...header }), 403);
         denied(ordinary("POST", path, { ...json, ...foreign, ...header }), 403);
