@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getScanDetail } from "@/lib/scan";
-import { buildHtmlReport, buildMarkdownReport, buildSystemHtmlReport, buildSystemMarkdownReport } from "@/lib/reports";
+import { buildHtmlReport, buildMarkdownReport, buildSystemHtmlReport, buildSystemMarkdownReport, REPORT_HTML_HEADERS } from "@/lib/reports";
 import { loadProjectContext, normalizeFindingRow } from "@/lib/project-context";
 import { SchemaModel } from "@/lib/schema-model";
 import { apiError, requireProject, requireScan } from "@/lib/auth";
@@ -25,7 +25,7 @@ export async function GET(req: Request) {
         return new NextResponse(md, { headers: { "Content-Type": "text/markdown; charset=utf-8", "Content-Disposition": `attachment; filename="db-architect-system-${projectId.slice(0, 8)}.md"` } });
       }
       const html = buildSystemHtmlReport(ctx.project.name, ctx.architecture, ctx.flows);
-      return new NextResponse(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      return new NextResponse(html, { headers: REPORT_HTML_HEADERS });
     }
 
     const scanId = searchParams.get("scanId");
@@ -54,8 +54,8 @@ export async function GET(req: Request) {
     if (format === "json") {
       return NextResponse.json({ model, findings, summary: fullSummary, meta });
     }
-    const html = buildHtmlReport(project, model, findings, fullSummary, meta, d.layout?.svg ?? "<svg xmlns='http://www.w3.org/2000/svg' width='400' height='120'><text x='16' y='60'>No diagram</text></svg>");
-    return new NextResponse(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    const html = buildHtmlReport(project, model, findings, fullSummary, meta, d.layout?.layout ?? null);
+    return new NextResponse(html, { headers: REPORT_HTML_HEADERS });
   } catch (e) {
     return apiError(e);
   }

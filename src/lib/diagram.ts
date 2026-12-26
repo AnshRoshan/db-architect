@@ -30,11 +30,98 @@ export interface DiagramLayout {
   width: number;
   height: number;
   engine: string;
+  settings?: { hidden?: string[]; collapsed?: string[]; showInferred?: boolean };
 }
 
 const ROW_H = 22;
 const HEADER_H = 34;
 const NODE_W = 230;
+
+// Layout data is stored JSON, not trusted markup. These bounds cover the
+// existing 2,000-node save limit and server-generated ELK diagrams; positions
+// may be negative after a drag. No implicit conversion of strings to numbers.
+const MAX_NODES = 2000;
+const MAX_EDGES = 6000;
+const MAX_COORDINATE = 100000;
+const MAX_DIMENSION = 200000;
+const MAX_NODE_DIMENSION = 10000;
+const record = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+const position = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE;
+const size = (value: unknown, max = MAX_DIMENSION): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 && value <= max;
+
+/** Validate geometry and reconstruct identities, labels and edges from the
+ * authorized captured model. Unknown fields are never copied into storage or
+ * markup. The same validation is required at every rendering boundary. */
+export function validateDiagramLayout(model: SchemaModel, value: unknown): DiagramLayout | null {
+  if (!record(value) || !Array.isArray(value.nodes) || value.nodes.length > MAX_NODES ||
+      !Array.isArray(value.edges) || value.edges.length > MAX_EDGES ||
+      !size(value.width) || !size(value.height)) return null;
+
+  const entities = new Map<string, SchemaModel["entities"][number] | null>();
+  for (const entity of model.entities) entities.set(entity.name, entities.has(entity.name) ? null : entity);
+  const relationships = new Map<string, SchemaModel["relationships"][number] | null>();
+  for (const rel of model.relationships) relationships.set(rel.id, relationships.has(rel.id) ? null : rel);
+  const nodes: DiagramNode[] = [];
+  const seenNodes = new Set<string>();
+  for (const node of value.nodes) {
+    if (!record(node) || typeof node.id !== "string" || seenNodes.has(node.id) ||
+        !position(node.x) || !position(node.y) || !size(node.width, MAX_NODE_DIMENSION) ||
+        !size(node.height, MAX_NODE_DIMENSION)) return null;
+    const entity = entities.get(node.id);
+    if (!entity) return null;
+    seenNodes.add(node.id);
+    nodes.push({ id: entity.name, label: entity.shortName, x: node.x, y: node.y,
+      width: node.width, height: node.height, kind: entity.kind, fieldCount: entity.fields.length });
+  }
+
+  const edges: DiagramEdge[] = [];
+  const seenEdges = new Set<string>();
+  for (const edge of value.edges) {
+    if (!record(edge) || typeof edge.id !== "string" || seenEdges.has(edge.id)) return null;
+    const rel = relationships.get(edge.id);
+    if (!rel || edge.from !== rel.fromEntity || edge.to !== rel.toEntity ||
+        !seenNodes.has(rel.fromEntity) || !seenNodes.has(rel.toEntity)) return null;
+    seenEdges.add(edge.id);
+    edges.push({ id: rel.id, from: rel.fromEntity, to: rel.toEntity, label: rel.cardinality,
+      provenance: rel.provenance, cardinality: rel.cardinality });
+  }
+
+  const layout: DiagramLayout = { nodes, edges, width: value.width, height: value.height, engine: model.engine };
+  if (value.settings !== undefined) {
+    if (!record(value.settings)) return null;
+    const settings: NonNullable<DiagramLayout["settings"]> = {};
+    for (const key of ["hidden", "collapsed"] as const) {
+      const ids = value.settings[key];
+      if (ids === undefined) continue;
+      if (!Array.isArray(ids) || ids.length > MAX_NODES ||
+          !ids.every((id): id is string => typeof id === "string" && seenNodes.has(id)) ||
+          new Set(ids).size !== ids.length) return null;
+      settings[key] = [...ids];
+    }
+    if (value.settings.showInferred !== undefined) {
+      if (typeof value.settings.showInferred !== "boolean") return null;
+      settings.showInferred = value.settings.showInferred;
+    }
+    layout.settings = settings;
+  }
+  return layout;
+}
+
+/** Store only reconstructed geometry and generated SVG. For historical rows,
+ * return no diagram if validation fails instead of serving their cached SVG.
+ * This is a read-only projection and does not rewrite stored records. */
+export function safeRenderedDiagram(model: SchemaModel, value: unknown): { layout: DiagramLayout; svg: string } | null {
+  try {
+    const layout = validateDiagramLayout(model, value);
+    return layout ? { layout, svg: renderValidatedSvg(model, layout) } : null;
+  } catch {
+    // A legacy or unavailable model/layout must not prevent exporting evidence.
+    return null;
+  }
+}
 
 export async function layoutDiagram(model: SchemaModel, maxNodes = 120): Promise<DiagramLayout> {
   const entities = model.entities.slice(0, maxNodes);
@@ -96,7 +183,7 @@ export async function layoutDiagram(model: SchemaModel, maxNodes = 120): Promise
     };
   } catch {
     // fallback grid layout (never blocks product on ELK failure)
-    const cols = Math.ceil(Math.sqrt(entities.length));
+    const cols = Math.max(1, Math.ceil(Math.sqrt(entities.length)));
     const nodes: DiagramNode[] = entities.map((e, i) => ({
       id: e.name,
       label: e.shortName,
@@ -118,13 +205,19 @@ export async function layoutDiagram(model: SchemaModel, maxNodes = 120): Promise
         cardinality: r.cardinality,
       })),
       width: cols * (NODE_W + 60),
-      height: Math.ceil(entities.length / cols) * 320,
+      height: Math.max(1, Math.ceil(entities.length / cols)) * 320,
       engine: model.engine,
     };
   }
 }
 
-export function renderSvg(model: SchemaModel, layout: DiagramLayout, opts?: { highlight?: string | null }): string {
+export function renderSvg(model: SchemaModel, value: unknown, opts?: { highlight?: string | null }): string {
+  const layout = validateDiagramLayout(model, value);
+  if (!layout) throw new Error("Invalid diagram layout");
+  return renderValidatedSvg(model, layout, opts);
+}
+
+function renderValidatedSvg(model: SchemaModel, layout: DiagramLayout, opts?: { highlight?: string | null }): string {
   const hl = opts?.highlight ?? null;
   const entByName = new Map(model.entities.map((e) => [e.name, e]));
   const nodeById = new Map(layout.nodes.map((n) => [n.id, n]));
