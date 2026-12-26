@@ -106,15 +106,19 @@ describe("captured dependency graph",()=>{
     expect(f.dependencies.paths).toHaveLength(IMPACT_MAX_REACHED);expect(f.dependencies.nodeLimited).toBe(true);
     expect(f.dependencies.paths[0].entity.name).toBe("n000");expect(f.dependencies.paths.at(-1)?.entity.name).toBe("n239");
   });
-  it("does not imply a complete constraint inventory when canonical ingestion collapses multiple same-endpoint declarations",()=>{
+  it("preserves distinct same-endpoint declarations without implying complete capture coverage",()=>{
     const m=parseSqlDdl("CREATE TABLE s.parent(id integer PRIMARY KEY);\nCREATE TABLE s.child(id integer PRIMARY KEY, first_id integer REFERENCES s.parent(id), second_id integer REFERENCES s.parent(id));","fixture","postgres").model;
     const child=m.entities.find(e=>e.name==="s.child")!;
     expect(child.constraints.filter(c=>c.kind==="foreign_key")).toHaveLength(2);
     const captured=m.relationships.filter(r=>r.fromEntity==="s.child"&&r.toEntity==="s.parent");
-    expect(captured).toHaveLength(1);
+    expect(captured).toHaveLength(2);
+    expect(new Set(captured.map(r=>r.id)).size).toBe(2);
     const r=ready(analyzeDependencyImpact(m,{id:child.id,name:child.name}));
     expect(r.dependencies.directTotal).toBe(captured.length);
-    expect(r.dependencies.direct[0].columns).toEqual(captured[0].fromColumns.map((f,i)=>({from:f,to:captured[0].toColumns[i]})));
+    expect(r.dependencies.direct.map(e=>e.columns)).toEqual(expect.arrayContaining([
+      [{from:"first_id",to:"id"}],[{from:"second_id",to:"id"}],
+    ]));
+    expect(r.dependencies.paths.map(p=>p.entity.name)).toEqual(["s.parent"]);
   });
   it("fails closed at input, field and normalized mapping budgets rather than sampling a graph",()=>{
     const a=entity("a"),b=entity("b");

@@ -7,7 +7,7 @@
 // skipped when PG_DATABASE is unreachable. Nothing here writes to the scanned database.
 // Uses the demo workspace: changes to it are reverted and the scratch project is deleted.
 const B = process.env.BASE_URL ?? "http://localhost:3000";
-const pg = { engine: "postgres", host: process.env.PG_HOST ?? "127.0.0.1", port: Number(process.env.PG_PORT ?? 5432), database: process.env.PG_DATABASE ?? "commerce_core", username: process.env.PG_USER ?? "postgres", password: process.env.PG_PASSWORD ?? "postgres", sslMode: "disable" };
+const pg = { engine: "postgres", host: process.env.PG_HOST ?? "127.0.0.1", port: Number(process.env.PG_PORT ?? 5432), database: process.env.PG_DATABASE ?? "commerce_core", username: process.env.PG_USER ?? "postgres", password: process.env.PG_PASSWORD ?? "postgres", sslMode: process.env.PG_SSL_MODE ?? "verify-full" };
 
 let token = "";
 let failed = 0;
