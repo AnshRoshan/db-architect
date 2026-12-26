@@ -125,8 +125,9 @@ vulnerabilities — report only if you find a way around the mitigation.
   approves a literal 127.0.0.1 plaintext port. Legacy PostgreSQL `prefer` and
   `require` aliases no longer permit unverified TLS or automatic fallback. See
   [PostgreSQL transport and migration guidance](docs/POSTGRES_TRANSPORT.md).
-  MySQL, MongoDB and Redis do not yet implement this same profile; review their
-  deployment-specific TLS settings separately. The dedicated Ask Data COUNT
+  [MySQL verified transport](docs/MYSQL_TRANSPORT.md) requires a matching DNS name
+  (no literal IP in verified mode) and has its own explicit loopback-port approval.
+  MongoDB and Redis have separate deployment-specific TLS settings. The dedicated Ask Data COUNT
   pilot uses its independent pinned source policy. The architecture host guard
   is textual, not DNS pinning or a complete SSRF/egress boundary.
 - **Cross-store links are name-based heuristics.** A link is a candidate, never

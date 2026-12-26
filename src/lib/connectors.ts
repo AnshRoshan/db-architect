@@ -2,6 +2,7 @@ import { Engine, ENGINES } from "./engines";
 import { mongoPublicMetadata } from "./mongo-privacy";
 import type { SchemaModel } from "./schema-model";
 import type { Row } from "./transform";
+import { mysqlTransport } from "./mysql-transport";
 import { postgresTransport, type PgTransportProfile } from "./postgres-transport";
 import {
   validateHost, validateMongoUri, maskConnection,
@@ -67,13 +68,28 @@ async function introspectMysqlSelection(c: MysqlConnConfig & { schemaSelection?:
 
 function sqlAdapter(engine: "postgres" | "mysql"): Adapter {
   const port = ENGINES[engine].defaultPort!;
-  const cfg = (c: Cfg) => ({ host: s(c.host).trim(), port: Number(c.port ?? port), database: s(c.database, engine === "postgres" ? "postgres" : ""), username: s(c.username), password: s(c.password), sslMode: engine === "postgres" ? (c.sslMode == null ? "verify-full" : typeof c.sslMode === "string" ? c.sslMode : "invalid") : s(c.sslMode, "prefer"), schemaSelection: s(c.schemaSelection ?? c.schema, engine === "postgres" ? "*" : "") });
+  const cfg = (c: Cfg) => {
+    const suppliedPort = c.port === undefined ? port : c.port;
+    return {
+      host: engine === "mysql" ? (typeof c.host === "string" ? c.host : "") : s(c.host).trim(),
+      port: engine === "mysql"
+        ? (typeof suppliedPort === "number" || (typeof suppliedPort === "string" && /^[1-9][0-9]{0,4}$/.test(suppliedPort)) ? Number(suppliedPort) : NaN)
+        : Number(c.port ?? port),
+      database: s(c.database, engine === "postgres" ? "postgres" : ""),
+      username: s(c.username), password: s(c.password),
+      sslMode: c.sslMode === undefined || (engine === "postgres" && c.sslMode === null) ? "verify-full" : typeof c.sslMode === "string" ? c.sslMode : "invalid",
+      schemaSelection: s(c.schemaSelection ?? c.schema, engine === "postgres" ? "*" : ""),
+    };
+  };
   return {
     engine, live: true,
     validate(c) {
       const x = cfg(c);
+      if (engine === "mysql") {
+        try { mysqlTransport(x); } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : "Invalid MySQL transport profile" }; }
+      }
       const h = validateHost(x.host);
-      if (!h.ok) return h;
+      if (!h.ok) return engine === "mysql" ? { ok: false, reason: "MySQL host denied by the deployment host policy." } : h;
       if (engine === "postgres") {
         try { postgresTransport(x); } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : "Invalid PostgreSQL transport profile" }; }
       }

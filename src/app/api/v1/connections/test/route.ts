@@ -34,13 +34,13 @@ export async function POST(req: Request) {
       const access = await requireProject(row.projectId, "admin");
       if(row.purpose!=="architecture") return NextResponse.json({error:"Live-count-only credentials cannot be used by legacy connection tests. Use an approved strict scan."},{status:403});
       const engine = parseEngine(row.engine);
-      if ((engine === "mongodb" || engine === "postgres") && (row.status === "revoked" || !row.secretCiphertext)) return NextResponse.json({ ok: false, latencyMs: 0, error: engine === "postgres" ? "Connection credentials have been revoked; create a new connection" : "Connection credentials have been revoked; rotate them to reconnect" }, { status: 400 });
+      if ((engine === "mongodb" || engine === "postgres" || engine === "mysql") && (row.status === "revoked" || !row.secretCiphertext)) return NextResponse.json({ ok: false, latencyMs: 0, error: engine !== "mongodb" ? "Connection credentials have been revoked; create a new connection" : "Connection credentials have been revoked; rotate them to reconnect" }, { status: 400 });
       const tested = await runTest(engine, () => engine === "mongodb" ? mongoCredentials(row.secretCiphertext) : decryptCredentials<Record<string, unknown>>(row.secretCiphertext));
       // Whitelist before persistence as well as on response, including any
       // unexpected future fields added by the Mongo driver/adapter.
       const result = row.engine === "mongodb" ? mongoPublicTestResult(tested) ?? mongoPublicTestResult({ ok: false, latencyMs: 0 })! : tested;
       const change = db.update(databaseConnections).set({ status: result.ok ? "healthy" : "error", lastTestedAt: new Date(), lastTestResult: result, ...(row.engine === "mongodb" ? mongoPublicMetadata() : {}) });
-      if (engine === "postgres") {
+      if (engine === "postgres" || engine === "mysql") {
         // Do not attribute an in-flight test of the old transport credentials to
         // a newly rotated or revoked connection. Encryption rotates the envelope.
         const current = await change.where(and(eq(databaseConnections.id, row.id), eq(databaseConnections.projectId, access.project.id), eq(databaseConnections.secretCiphertext, row.secretCiphertext!))).returning({ id: databaseConnections.id });

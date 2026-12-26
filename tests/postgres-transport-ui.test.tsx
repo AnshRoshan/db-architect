@@ -31,8 +31,8 @@ describe("PostgreSQL architecture transport UI", () => {
     expect(tls().value).toBe("verify-full");
     expect(tls().disabled).toBe(false);
     fireEvent.click(screen.getByRole("tab", { name: /MySQL/ }));
-    expect(tls().value).toBe("prefer");
-    expect(Array.from(tls().options, o => o.value)).toEqual(["prefer", "require", "disable"]);
+    expect(tls().value).toBe("verify-full");
+    expect(Array.from(tls().options, o => o.value)).toEqual(["verify-full", "disable"]);
     fireEvent.click(screen.getByRole("tab", { name: /Redis/ }));
     expect(tls().value).toBe("disable");
     expect(Array.from(tls().options, o => o.value)).toEqual(["require", "disable"]);
