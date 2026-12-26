@@ -58,10 +58,10 @@ export default function AuthScreen({ onAuthenticated }: { onAuthenticated: (user
 
   return (
     <main className="grid min-h-screen bg-canvas lg:grid-cols-[1.05fr_1fr]">
-      <section className="relative hidden overflow-hidden bg-[#0b1120] p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="aurora absolute -right-32 -top-32 h-96 w-96 rounded-full bg-indigo-600/25 blur-3xl" />
-        <div className="aurora-2 absolute -bottom-40 -left-20 h-96 w-96 rounded-full bg-violet-600/15 blur-3xl" />
-        <div className="dot-grid absolute inset-0 opacity-30 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" style={{ ["--grid-dot" as string]: "#1f2a44" }} />
+      <section className="relative hidden overflow-hidden bg-[#0b1120] dark:bg-canvas p-12 text-white lg:flex lg:flex-col lg:justify-between">
+        <div className="aurora dark:hidden absolute -right-32 -top-32 h-96 w-96 rounded-full bg-indigo-600/25 blur-3xl" />
+        <div className="aurora-2 dark:hidden absolute -bottom-40 -left-20 h-96 w-96 rounded-full bg-violet-600/15 blur-3xl" />
+        <div className="dot-grid dark:hidden absolute inset-0 opacity-30 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" style={{ ["--grid-dot" as string]: "#1f2a44" }} />
         <div className="relative flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-500">
             <Database size={21} />

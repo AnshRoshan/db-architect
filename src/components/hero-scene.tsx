@@ -63,7 +63,7 @@ export default function HeroScene() {
 
   return (
     <div className="relative mx-auto w-full min-w-0 max-w-[660px]">
-      <motion.div initial={{ opacity: 0, y: 30, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .8, ease: [.2, .8, .2, 1], delay: .2 }} className="glow-ring gradient-border relative overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 p-3 shadow-2xl shadow-black/50 backdrop-blur">
+      <motion.div initial={{ opacity: 0, y: 30, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: .8, ease: [.2, .8, .2, 1], delay: .2 }} className="glow-ring gradient-border relative overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 dark:bg-elevated p-3 shadow-2xl shadow-black/50 backdrop-blur">
         {/* window chrome */}
         <div className="mb-2 flex items-center gap-1.5 px-1">
           <span className="h-2.5 w-2.5 rounded-full bg-red-400/70" /><span className="h-2.5 w-2.5 rounded-full bg-amber-400/70" /><span className="h-2.5 w-2.5 rounded-full bg-emerald-400/70" />
@@ -75,7 +75,7 @@ export default function HeroScene() {
         <div className="mx-1 mb-2 h-0.5 overflow-hidden rounded-full bg-white/5">{!reduce && <motion.div key={phase} initial={{ width: "0%" }} animate={{ width: "100%" }} transition={{ duration: STEP_MS / 1000, ease: "linear" }} className="h-full bg-gradient-to-r from-indigo-400 to-cyan-300" />}</div>
 
         <div className="relative grid gap-3 lg:grid-cols-[1fr_204px]">
-          <div className="relative overflow-hidden rounded-xl bg-[#f8fafc] dark:bg-[#0c1426]">
+          <div className="relative overflow-hidden rounded-xl bg-[#f8fafc] dark:bg-muted">
             <AnimatePresence mode="wait" initial={false}>
               {!system ? (
                 <motion.svg key="er" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: .96 }} transition={{ duration: .35 }} viewBox="0 0 400 330" className="block w-full" role="img" aria-label="Animated entity-relationship diagram">
@@ -166,10 +166,10 @@ export default function HeroScene() {
       </motion.div>
 
       {/* floating chips */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1, duration: .6 }} className="animate-float absolute -left-6 -top-14 hidden rounded-xl border border-white/10 bg-slate-900/90 px-3 py-2 shadow-xl backdrop-blur sm:block">
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1, duration: .6 }} className="animate-float absolute -left-6 -top-14 hidden rounded-xl border border-white/10 bg-slate-900/90 dark:bg-elevated px-3 py-2 shadow-xl backdrop-blur sm:block">
         <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-300">Design score</div><div className="text-lg font-bold text-white">84<span className="text-xs text-slate-400">/100</span></div>
       </motion.div>
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.4, duration: .6 }} className="animate-float-slow absolute -bottom-6 -right-3 hidden rounded-xl border border-white/10 bg-slate-900/90 px-3 py-2 shadow-xl backdrop-blur sm:block">
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.4, duration: .6 }} className="animate-float-slow absolute -bottom-6 -right-3 hidden rounded-xl border border-white/10 bg-slate-900/90 dark:bg-elevated px-3 py-2 shadow-xl backdrop-blur sm:block">
         <div className="text-[9px] font-bold uppercase tracking-wider text-indigo-300">One system</div><div className="text-xs font-semibold text-white">3 stores · 8 schemas · 13 links</div>
       </motion.div>
     </div>
@@ -180,7 +180,7 @@ function Panel({ k, icon, title, items }: { k: string; icon: React.ReactNode; ti
   return (
     <motion.div key={k} initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} className="space-y-2">
       <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest text-slate-500">{icon}{title}</div>
-      {items.map((f, i) => <motion.div key={f.title} initial={{ opacity: 0, y: 10, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: .15 + i * .28, type: "spring", stiffness: 260, damping: 22 }} className="rounded-lg border border-white/5 bg-slate-900/80 p-2"><div className="flex items-start gap-1.5"><span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${f.tone}`} /><span className="text-[10px] font-semibold leading-4 text-white">{f.title}</span></div><div className="mt-0.5 pl-3 text-[9px] text-slate-500">{f.meta}</div></motion.div>)}
+      {items.map((f, i) => <motion.div key={f.title} initial={{ opacity: 0, y: 10, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: .15 + i * .28, type: "spring", stiffness: 260, damping: 22 }} className="rounded-lg border border-white/5 bg-slate-900/80 dark:bg-elevated p-2"><div className="flex items-start gap-1.5"><span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${f.tone}`} /><span className="text-[10px] font-semibold leading-4 text-white">{f.title}</span></div><div className="mt-0.5 pl-3 text-[9px] text-slate-500">{f.meta}</div></motion.div>)}
     </motion.div>
   );
 }
