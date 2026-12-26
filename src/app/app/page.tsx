@@ -153,7 +153,8 @@ export default function DBArchitect() {
   const askScope = askDetail && project ? {
     project: project.name, store: askDetail.store?.name ?? askDetail.scan.storeName ?? "Captured datastore",
     scanId: askDetail.scan.id, label: askDetail.version?.label ?? null, version: askDetail.version?.version ?? null,
-    status: askDetail.scan.status,
+    status: askDetail.scan.status, projectId, versionId: askDetail.version?.id,
+    liveCountReady: !!askDetail.scan.liveCountReady && (project.role==="owner" || project.role==="admin") && user?.email!=="demo@dbarchitect.local",
   } : null;
   const stats = (dash?.stats ?? {}) as Record<string, number>;
   const NAV_SECTIONS: NavSection[] = [
@@ -214,7 +215,7 @@ export default function DBArchitect() {
           <AnimatePresence mode="wait"><ViewFade k={view}>
           {view === "Dashboard" && <DashboardView dash={dash} scans={scans} findings={findings} model={model} go={go} projectId={projectId} reload={() => loadDash(projectId)} setMsg={setMsg} canWrite={project?.role !== "viewer"} />}
           {view === "Architecture" && <ArchitectureView projectId={projectId} canWrite={project?.role !== "viewer"} canAdmin={project?.role === "owner" || project?.role === "admin"} onOpenScan={(sid, v) => go(v, sid)} onConnect={() => go("Connect")} onChanged={() => loadDash(projectId)} notify={notify} />}
-          {view === "Connect" && (project?.role === "viewer" ? <EmptyState title="Read-only workspace role" hint="Viewers can explore schemas, diagrams and reports. Ask an admin for developer access to import or scan." /> : <ConnectPanel projectId={projectId} stores={dash?.stores ?? []} onImported={(sid) => { setScanId(sid); loadDash(projectId); go("Explorer", sid); }} setMsg={setMsg} />)}
+          {view === "Connect" && (project?.role === "viewer" ? <EmptyState title="Read-only workspace role" hint="Viewers can explore schemas, diagrams and reports. Ask an admin for developer access to import or scan." /> : <ConnectPanel canProvisionLive={(project?.role==="owner"||project?.role==="admin")&&user?.email!=="demo@dbarchitect.local"} projectId={projectId} stores={dash?.stores ?? []} onImported={(sid) => { setScanId(sid); loadDash(projectId); go("Explorer", sid); }} setMsg={setMsg} />)}
           {view === "Explorer" && <ExplorerView model={model} findings={findings} onOpenDiagram={() => go("Diagram")} onOpenAnalysis={() => go("Analysis")} />}
           {view === "Redesign" && <RedesignView projectId={projectId} canWrite={project?.role !== "viewer"} onOpenScan={(sid, v) => { loadDash(projectId); go(v, sid); }} onOpenHandoff={(brief, targetEngine) => { setHandoffDraft({ brief, targetEngine }); go("AI Handoff"); }} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} onChanged={() => loadDash(projectId)} notify={notify} />}
           {view === "Transform" && <TransformStudio scanId={scanId} projectId={projectId} canWrite={project?.role !== "viewer"} model={model} initialTarget={transformTarget} onOpenScan={(sid) => { loadDash(projectId); go("Diagram", sid); }} notify={notify} />}

@@ -70,13 +70,13 @@ export async function GET(req: Request) {
         bySeverity: findingsBySeverity,
       },
       stores: storeCards,
-      recentScans: scans.map((s) => ({
+      recentScans: scans.map(({liveAnalysisBinding:_binding,...s}) => {void _binding;return ({
         ...s,
         label: versionByScan.get(s.id)?.label ?? null,
         version: versionByScan.get(s.id)?.version ?? null,
         storeName: s.dataStoreId ? storeById.get(s.dataStoreId)?.name ?? null : null,
         storeRole: s.dataStoreId ? storeById.get(s.dataStoreId)?.role ?? null : null,
-      })),
+      });}),
       latestScanId: latest?.id ?? null,
       latestVersion,
     });

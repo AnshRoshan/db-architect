@@ -8,6 +8,7 @@ import { getAdapter } from "@/lib/connectors";
 import { parseEngine } from "@/lib/engines";
 import { decryptCredentials, encryptCredentials } from "@/lib/secrets";
 import { audit } from "@/lib/server";
+import { hasExplicitLiveSession } from "@/lib/ask-data-live-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,7 @@ function safeConnection(row: typeof databaseConnections.$inferSelect) {
     sslMode: row.sslMode,
     schemaSelection: row.schemaSelection,
     readOnly: row.readOnly,
+    purpose: row.purpose,
     status: row.status,
     lastTestedAt: row.lastTestedAt,
     lastTestResult: row.lastTestResult,
@@ -51,6 +53,10 @@ export async function POST(req: Request) {
     const body = await req.json();
     const access = await requireProject(String(body.projectId ?? ""), "admin");
     const engine = parseEngine(body.engine);
+    const purpose=body.purpose??"architecture";
+    if(purpose!=="architecture"&&purpose!=="ask_data_count") return NextResponse.json({error:"Unknown connection purpose"},{status:400});
+    if(purpose==="ask_data_count"&&(!hasExplicitLiveSession(req.headers)||!/^application\/json(?:\s*;|$)/i.test(req.headers.get("content-type")??"")||body.engine!=="postgres"||body.sslMode!=="require"||user.email==="demo@dbarchitect.local"||access.organization.slug.startsWith("demo-")))
+      return NextResponse.json({error:"Live-count-only connections require PostgreSQL, Require TLS and a non-demo admin."},{status:400});
     const adapter = getAdapter(engine);
     const valid = adapter.validate(body);
     if (!valid.ok) return NextResponse.json({ error: valid.reason }, { status: 400 });
@@ -70,6 +76,7 @@ export async function POST(req: Request) {
       sslMode: String(body.sslMode ?? "prefer"),
       schemaSelection: String(body.schemaSelection ?? body.schema ?? (engine === "postgres" ? "*" : "")).slice(0, 2000),
       readOnly: true,
+      purpose,
       status: "created",
     }).returning();
     await audit(access.project.id, user.email, "connection.create", "connection", row.id, { engine, database: row.database });
@@ -89,6 +96,8 @@ export async function PATCH(req: Request) {
     if (!rows.length) return NextResponse.json({ error: "Connection not found" }, { status: 404 });
     const access = await requireProject(rows[0].projectId, "admin");
     const action = String(body.action ?? "rotate");
+    if(body.purpose!==undefined&&body.purpose!==rows[0].purpose) return NextResponse.json({error:"Connection purpose is immutable. Create a separate dedicated connection."},{status:400});
+    if(rows[0].purpose!=="architecture"&&(!hasExplicitLiveSession(req.headers)||!/^application\/json(?:\s*;|$)/i.test(req.headers.get("content-type")??""))) return NextResponse.json({error:"Explicit signed-in JSON request required."},{status:403});
     if (action === "revoke") {
       const [row] = await db.update(databaseConnections).set({ secretCiphertext: null, status: "revoked", lastTestResult: { ok: false, note: "Credentials revoked" } }).where(eq(databaseConnections.id, rows[0].id)).returning();
       await audit(access.project.id, user.email, "connection.revoke", "connection", row.id, {});
@@ -125,6 +134,7 @@ export async function DELETE(req: Request) {
     const rows = await db.select().from(databaseConnections).where(eq(databaseConnections.id, connectionId)).limit(1);
     if (!rows.length) return NextResponse.json({ error: "Connection not found" }, { status: 404 });
     const access = await requireProject(rows[0].projectId, "admin");
+    if(rows[0].purpose!=="architecture"&&!hasExplicitLiveSession(req.headers)) return NextResponse.json({error:"Explicit signed-in request required."},{status:403});
     await db.delete(databaseConnections).where(and(eq(databaseConnections.id, rows[0].id), eq(databaseConnections.projectId, access.project.id)));
     await audit(access.project.id, user.email, "connection.delete", "connection", rows[0].id, {});
     return NextResponse.json({ ok: true });

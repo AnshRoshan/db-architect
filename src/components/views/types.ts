@@ -1,5 +1,5 @@
 // Shared view-model types for the workspace views.
-export type ScanRow = { id: string; projectId?: string; engine: string; source: string; status: string; progress: number; currentStage?: string; stats?: Record<string, number>; createdAt?: string; error?: string | null; dataStoreId?: string | null; label?: string | null; version?: number | null; storeName?: string | null; storeRole?: string | null };
+export type ScanRow = { id: string; projectId?: string; engine: string; source: string; status: string; progress: number; currentStage?: string; stats?: Record<string, number>; createdAt?: string; error?: string | null; dataStoreId?: string | null; liveCountReady?: boolean; label?: string | null; version?: number | null; storeName?: string | null; storeRole?: string | null };
 export type FindingRow = Record<string, unknown>;
 export type FieldT = { name: string; type: string; nullable: boolean; defaultValue?: string | null; isPrimaryKey?: boolean; isUnique?: boolean; presence?: number; bsonTypes?: string[]; isArray?: boolean; arrayOf?: string | null; nested?: FieldT[]; comment?: string | null };
 export type IdxT = { name: string; columns: string[]; method?: string; unique: boolean; partial?: boolean; predicate?: string | null; definition?: string | null };

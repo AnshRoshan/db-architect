@@ -16,7 +16,7 @@ Every schema. Every datastore. One architecture.
 
 ---
 
-**Ask Data / DataTalker:** a native workspace for asking captured-schema questions, preparing review-only SQL and practising on a small independent synthetic dataset. No queries run against your connected database, no provider is called by this feature, and no result rows are stored. Open **Ask Data** in the workspace's Understand section. [Scope and future opt-in query safety design](docs/SPEC.md#ask-data--datatalker--native-data-workbench).
+**Ask Data / DataTalker:** a native workspace for asking captured-schema questions, preparing review-only SQL and practising on a small independent synthetic dataset. Captured-schema and synthetic practice modes never execute SQL. An optional, default-off **PostgreSQL live COUNT pilot** requires a separate dedicated connection, deployment-approved source, current admin permissions and explicit one-use review/consent. No provider is called and no count values or source rows are stored by Ask Data. Open **Ask Data** in the workspace's Understand section. [Pilot setup and limitations](docs/ASK_DATA_LIVE.md).
 
 ## About
 

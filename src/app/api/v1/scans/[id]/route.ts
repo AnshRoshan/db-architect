@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { schemaScans } from "@/db/schema";
+import { databaseConnections, schemaScans } from "@/db/schema";
 import { apiError, requireScan } from "@/lib/auth";
+import { readLiveConfig, scanBinding, MAX_SCAN_AGE_MS } from "@/lib/ask-data-live-policy";
 import { getScanDetail } from "@/lib/scan";
 
 export const dynamic = "force-dynamic";
@@ -10,10 +11,22 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await ctx.params;
-    await requireScan(id, "read");
+    const access=await requireScan(id, "read");
     const detail = await getScanDetail(id);
     if (!detail) return NextResponse.json({ error: "Scan not found" }, { status: 404 });
-    return NextResponse.json(detail);
+    // Expose only a coarse eligibility hint, never credential generation or
+    // binding digest. Actual review/run independently authorize every request.
+    const {liveAnalysisBinding,...scan}=detail.scan;
+    const config=liveAnalysisBinding?readLiveConfig():null;
+    let liveCountReady=false;
+    if(config&&["owner","admin"].includes(access.role)&&!access.organization.slug.startsWith("demo-")&&scan.status==="completed"&&scan.source==="introspection"&&
+      scan.projectId===config.target.projectId&&scan.connectionId===config.target.connectionId&&scan.dataStoreId===config.target.storeId&&
+      scan.finishedAt&&Date.now()-scan.finishedAt.getTime()<=MAX_SCAN_AGE_MS) {
+      const [conn]=await db.select().from(databaseConnections).where(eq(databaseConnections.id,config.target.connectionId)).limit(1);
+      liveCountReady=!!conn&&conn.purpose==="ask_data_count"&&conn.projectId===scan.projectId&&conn.secretRef===config.target.credentialRef&&
+        conn.status!=="revoked"&&scanBinding(config.target,conn)===liveAnalysisBinding;
+    }
+    return NextResponse.json({...detail,scan:{...scan,liveCountReady}});
   } catch (e) {
     return apiError(e);
   }

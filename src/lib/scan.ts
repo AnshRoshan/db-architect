@@ -76,6 +76,7 @@ export async function persistScan(opts: {
   engine: Engine;
   source: string;
   connectionId?: string | null;
+  liveAnalysisBinding?: string | null;
   label?: string;
   model: SchemaModel;
   importWarnings: string[];
@@ -90,6 +91,7 @@ export async function persistScan(opts: {
     .values({
       projectId,
       connectionId: opts.connectionId ?? null,
+      liveAnalysisBinding: opts.liveAnalysisBinding ?? null,
       dataStoreId,
       engine,
       source,

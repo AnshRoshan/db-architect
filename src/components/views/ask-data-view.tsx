@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowRight, BookOpen, Braces, Check, Clipboard, Database, GitBranch, KeyRound, ListFilter, MessageSquare, Play, Search, ShieldCheck, TableProperties } from "lucide-react";
 import { Card, CardHeader, Chip, EmptyState, EngineChip } from "@/components/ui";
 import { askMetadata, eligibleJoins, groupableFields, planAskData, projectableFields, PRACTICE_INPUTS, PRACTICE_RECIPES, runPractice, type AskAnswer, type AnswerTable, type AskRequest, type PracticeId, type Recipe } from "@/lib/ask-data";
+import LiveCountPanel from "./ask-data-live-count";
 import type { ModelT } from "./types";
 
 const button = "inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:cursor-not-allowed disabled:opacity-45";
@@ -19,7 +20,7 @@ const RECIPES: {id: Recipe; label: string; detail: string; icon: typeof Database
   {id:"projection",label:"Preview fields",detail:"Explicit projection · SQL",icon:TableProperties},
   {id:"join",label:"Related row counts",detail:"Declared FK · SQL",icon:GitBranch},
 ];
-export type AskScope = { project: string; store: string; scanId: string; label?: string | null; version?: number | null; status: string };
+export type AskScope = { project: string; store: string; scanId: string; label?: string | null; version?: number | null; status: string; projectId?:string; versionId?:string; liveCountReady?:boolean };
 type Turn = { question: string; response: AskAnswer };
 
 function EvidenceTable({ data }: { data: AnswerTable }) {
@@ -167,19 +168,20 @@ function Workbench({ model }: { model: ModelT }) {
 }
 
 export default function AskDataView({ model, scope, onConnect }: { model: ModelT|null; scope: AskScope|null; onConnect:()=>void }) {
-  const [mode,setMode]=useState<"schema"|"practice">("schema");
+  const [mode,setMode]=useState<"schema"|"practice"|"live">("schema");
   return <div className="space-y-4">
     <section className="surface rounded-2xl p-4 sm:p-5" aria-label="Ask Data scope">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"><MessageSquare size={20}/></span><div className="min-w-0"><h2 className="text-base font-bold text-ink">DataTalker · Ask Data</h2><p className="text-xs leading-5 text-ink-muted">Native, metadata-first conversational data workbench</p></div></div><Chip className="bg-emerald-500/10 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300"><ShieldCheck size={12}/> No database execution</Chip></div>
-      {mode==="schema"&&scope&&model&&<div className="mt-4 flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3 text-xs text-ink-muted">
+      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"><MessageSquare size={20}/></span><div className="min-w-0"><h2 className="text-base font-bold text-ink">DataTalker · Ask Data</h2><p className="text-xs leading-5 text-ink-muted">Native, metadata-first conversational data workbench</p></div></div><Chip className="bg-emerald-500/10 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300"><ShieldCheck size={12}/> {mode==="live"?"Explicit live review":"No database execution"}</Chip></div>
+      {mode!=="practice"&&scope&&model&&<div className="mt-4 flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3 text-xs text-ink-muted">
         <span className="font-bold text-ink">Captured source</span><EngineChip engine={model.engine}/><span className="break-words font-medium text-ink">{scope.project} / {scope.store}</span>
         <span className="break-words">{scope.label??model.database}{scope.version!=null? ` · v${scope.version}`:""}</span><span className="break-all font-mono text-[10px]">scan {scope.scanId.slice(0,8)}</span><Chip className="bg-muted text-ink-muted ring-line">{scope.status}</Chip>
       </div>}
       <div className="mt-4 flex flex-wrap gap-1 rounded-xl border border-line bg-muted p-1 w-fit" role="group" aria-label="Ask Data workspace">
         <button type="button" aria-pressed={mode==="schema"} onClick={()=>setMode("schema")} className={`rounded-lg px-3 py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-indigo-500 ${mode==="schema"?"bg-elevated text-ink ring-1 ring-line shadow-sm":"text-ink-muted hover:text-ink"}`}>Captured schema</button>
         <button type="button" aria-pressed={mode==="practice"} onClick={()=>setMode("practice")} className={`rounded-lg px-3 py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-indigo-500 ${mode==="practice"?"bg-elevated text-ink ring-1 ring-line shadow-sm":"text-ink-muted hover:text-ink"}`}>Synthetic practice</button>
+        {scope?.liveCountReady&&scope.projectId&&scope.versionId&&model?.engine==="postgres"&&<button type="button" aria-pressed={mode==="live"} onClick={()=>setMode("live")} className={`rounded-lg px-3 py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-indigo-500 ${mode==="live"?"bg-elevated text-ink ring-1 ring-line shadow-sm":"text-ink-muted hover:text-ink"}`}>Live count · opt-in</button>}
       </div>
     </section>
-    {mode==="practice"?<Practice/>:model&&scope?<Workbench model={model}/>:<EmptyState icon={Database} title="Select a captured schema" hint="Choose a version in the workspace header. If no version exists, import a synthetic schema or start with Synthetic practice." action={<button type="button" onClick={onConnect} className={button}>Open Connect <ArrowRight size={15}/></button>}/>}
+    {mode==="practice"?<Practice/>:mode==="live"&&model&&scope?.liveCountReady?<LiveCountPanel model={model} scope={scope}/>:model&&scope?<Workbench model={model}/>:<EmptyState icon={Database} title="Select a captured schema" hint="Choose a version in the workspace header. If no version exists, import a synthetic schema or start with Synthetic practice." action={<button type="button" onClick={onConnect} className={button}>Open Connect <ArrowRight size={15}/></button>}/>}
   </div>;
 }

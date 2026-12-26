@@ -94,6 +94,7 @@ export const databaseConnections = pgTable(
     sslMode: varchar("ssl_mode", { length: 30 }).notNull().default("prefer"),
     schemaSelection: text("schema_selection").notNull().default("public"),
     readOnly: boolean("read_only").notNull().default(true),
+    purpose: varchar("purpose", { length: 30 }).notNull().default("architecture"),
     status: varchar("status", { length: 30 }).notNull().default("created"),
     lastTestedAt: timestamp("last_tested_at", { withTimezone: true }),
     lastTestResult: jsonb("last_test_result"),
@@ -163,6 +164,7 @@ export const schemaScans = pgTable(
     // failed | cancelled | partial
     progress: integer("progress").notNull().default(0),
     currentStage: text("current_stage"),
+    liveAnalysisBinding: text("live_analysis_binding"), // opaque digest; only strict approved scans set this
     error: text("error"),
     stats: jsonb("stats"),
     startedAt: timestamp("started_at", { withTimezone: true }),

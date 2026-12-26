@@ -40,3 +40,26 @@ describe("Ask Data view",()=>{
     expect(fetch).not.toHaveBeenCalled();
   });
 });
+
+describe("opt-in count UI",()=>{
+  it("requires a server review and explicit consent; no query on tab open",async()=>{
+    const m=structuredClone(model);m.entities[0].metadata={pgRelationKind:"r",pgRelationOid:"12345"};
+    const fetch=vi.fn().mockResolvedValueOnce({ok:true,json:async()=>({kind:"review",token:"opaque",sql:"SELECT pg_catalog.count(*) FROM ONLY \"sales\".\"orders\";",expiresAt:Date.now()+120000,note:"Count only"})})
+      .mockResolvedValueOnce({ok:true,json:async()=>({kind:"result",count:"5",observedAt:new Date().toISOString()})});
+    vi.stubGlobal("fetch",fetch);
+    render(<AskDataView model={m} scope={{...scope,projectId:"p",versionId:"v",liveCountReady:true}} onConnect={()=>{}}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Live count · opt-in"}));
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button",{name:"Prepare live review"}));
+    await screen.findByLabelText("Approved SQL");
+    const run=screen.getByRole("button",{name:"Run approved count"}) as HTMLButtonElement;
+    expect(run.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(run.disabled).toBe(false);
+    fireEvent.click(run);
+    await screen.findByLabelText("Live count result");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({action:"run",token:"opaque",consent:true});
+    expect(screen.queryByRole("button",{name:"Run approved count"})).toBeNull();
+  });
+});

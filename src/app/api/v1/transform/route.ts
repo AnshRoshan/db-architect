@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { databaseConnections } from "@/db/schema";
-import { apiError, requireScan, requireUser } from "@/lib/auth";
+import { apiError, HttpError, requireScan, requireUser } from "@/lib/auth";
 import { getAdapter } from "@/lib/connectors";
 import { ENGINE_LIST, parseEngine } from "@/lib/engines";
 import { persistScan, getScanDetail } from "@/lib/scan";
@@ -25,6 +25,7 @@ async function liveSample(plan: TransformPlan, model: SchemaModel, connectionId:
   if (!rows.length || rows[0].projectId !== projectId) throw new Error("Connection not found in this project");
   if (rows[0].status === "revoked") throw new Error("Connection is revoked; rotate credentials first");
   const conn = rows[0];
+  if(conn.purpose!=="architecture") throw new HttpError(403,"Live-count-only credentials cannot be used for row sampling.");
   if (parseEngine(conn.engine) !== model.engine) throw new Error(`This connection is ${conn.engine}, but the scanned schema is ${model.engine}. Pick a connection to the source database.`);
   const adapter = getAdapter(model.engine);
   const creds = decryptCredentials<Record<string, unknown>>(conn.secretCiphertext);
