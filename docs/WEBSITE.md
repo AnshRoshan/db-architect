@@ -3,10 +3,12 @@
 The source in `website/` is a small **static project overview**, separate from
 the Next.js application at `src/app/`. It does not host sign-in, workspaces,
 database connections, source data, live previews, a provider, or an API.
-The architecture workbench is a fictional, interactive illustration, not a
-live database, analyzer result or performance measurement. The workbench uses
-a fixed commerce schema with four entities, three declared references and one
-separate inferred mapping.
+The compact architecture illustration is an original Blender-rendered 3D
+scene, not a live 3D web app, database, analyzer result or performance
+measurement. It depicts fictional relational, document and key-value
+sources connected to a canonical schema model and an evidence review pack.
+The stage buttons explain Capture, Model and Review; they never query
+a database, apply a migration or send data.
 
 ## Preview locally
 
@@ -28,18 +30,18 @@ node --check website/site.js
 
 All three pages and assets use relative URLs so they also work under the
 project path `/db-architect/`. Manually smoke-check the site on desktop and
-320–390 px wide screens: navigation and section anchors; select a table in the
-Schema map or entity picker; step through Impact and Review using mouse and
-keyboard; copy the setup commands; use Escape to close the mobile menu.
-Check that reduced-motion settings suppress transitions. The pages and
-diagram remain readable without JavaScript. A browser network inspection
+320–390 px wide screens: navigation and section anchors; step through
+Capture, Model and Review using mouse and keyboard; copy the setup
+commands; use Escape to close the mobile menu. Reduced-motion settings
+must suppress the decorative entrance and stage highlights. The pages and
+rendered diagram remain readable without JavaScript. Network inspection
 should show only local assets before the visitor follows an explicit GitHub
 link. Do not test against a real source database.
 
 An optional browser smoke test (using the project's existing Playwright
-development dependency and locally installed Chromium) exercises every
-fictional entity and both path directions, keyboard tabs, mobile layout and
-menu, copy commands, offline-only requests and the no-JavaScript fallback:
+development dependency and locally installed Chromium) exercises the compact
+render, stage selection, responsive layout, keyboard, navigation, copy,
+no external requests and the no-JavaScript fallback:
 
 ```sh
 node scripts/website/check_workbench.mjs
@@ -47,20 +49,34 @@ node scripts/website/check_workbench.mjs
 
 If your environment already supplies Chromium, set `CHROMIUM_EXECUTABLE`
 to its local executable. The test hosts only `website/` on loopback under
-the real project subpath and never calls the application or a provider.
+the real project subpath, never calling the application or a provider.
 
-## Workbench and typography
+## Original 3D artwork and typography
 
-The product-like preview is original HTML/CSS with an inline SVG for the
-table-level relationship arrows. Its fixed graph is defined in
-`website/index.html`. `website/site.js` reads that fixture, shows one shortest
-declared path per reached entity in either direction, and keeps inferred
-mappings out of traversal. Review illustrates a hypothetical field rename
-and the selected table's captured neighborhood; it is not an actual
-analyzer result, field-specific dependency assessment, migration or query.
-Keep the exact synthetic relationships in both website checks synchronized
-when intentionally changing the fixture. Do not introduce any real schema,
-credentials, runtime lineage or measured data.
+`scripts/website/render_hero.py` builds the actual editable Blender scene
+procedurally, including beveled meshes, curved optical traces, original
+materials, typography, lighting and an orthographic camera. Blender
+4.3.2 rendered the original illustration using CPU Cycles (48 samples),
+without external art assets. The checked-in transparent WebP is the
+optimized still render, not a live WebGL scene. CSS supplies only a subtle
+entrance and stage highlight.
+
+To regenerate it using Blender 4.3+ and Pillow (offline):
+
+```sh
+blender -b -t 6 -P scripts/website/render_hero.py -- \
+  --output /tmp/db-architect-hero.png --width 900 --samples 48 \
+  --blend /tmp/db-architect-hero.blend
+python -c 'from PIL import Image; Image.open("/tmp/db-architect-hero.png").save("website/assets/architecture-hero.webp", quality=88, method=6)'
+python scripts/website/check_site.py
+```
+
+The optional `--blend` path saves an editable native Blender scene outside
+the website. Do not publish the scene, renderer, dependencies or source
+data to Pages. The exact render may vary across Blender builds; visual
+and browser checks verify the compiled asset and fixed stage controls.
+The former interactive ER-map workbench remains in the project history
+(#63), not duplicated on the landing page.
 
 The brand's database glyph is consistent with the app identity. DM Sans and
 Space Grotesk are self-hosted fonts under the included SIL Open Font License
