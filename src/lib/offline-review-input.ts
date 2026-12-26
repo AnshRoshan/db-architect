@@ -193,9 +193,9 @@ export function prepareOfflineInput(text:string):PreparedOfflineInput{
         if(!scope.excludedNamespaces.includes(c.referencedEntity.split(".")[0]))return fail("invalid_reference");
         excludedReferences++;
       }
-      // The general DSL parser deduplicates derived FK edges by entity pair.
-      // Give it all validated distinct ordered declarations explicitly, retaining
-      // multiple mappings between the same tables instead of fabricating edges.
+      // Provide every validated distinct ordered declaration explicitly.
+      // The shared derivation preserves exact mappings; the offline contract
+      // additionally refuses ambiguous identities rather than inventing edges.
       relationshipIds.push(relId(e.name,c.columns,c.referencedEntity,c.referencedColumns));
       relationships.push({name:c.name,from:e.name,fromColumns:c.columns,to:c.referencedEntity,toColumns:c.referencedColumns});
     }

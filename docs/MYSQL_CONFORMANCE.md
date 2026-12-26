@@ -1,8 +1,8 @@
 # Disposable MySQL adapter conformance
 
-This is a **hosted synthetic conformance candidate**, not a database setup
-guide for production, an application deployment, or a test against someone's
-database. It exercises the existing MySQL registry entry
+This is **hosted synthetic metadata-adapter conformance**, not a database
+setup guide for production, an application deployment, or a test against
+someone's database. It exercises the existing MySQL registry entry
 `getAdapter("mysql")`, the same adapter used by connection/discovery and scan
 routes, without starting the Next.js application or its PostgreSQL metadata
 store. It does not verify route authorization, persisted scan records, browser
@@ -73,13 +73,22 @@ Docker bridge because an internal-only Docker endpoint cannot reliably
 publish a host port. This is not a whole-runner egress guarantee or production
 firewall configuration.
 
-The new workflow is path-filtered to the fixture, adapter implementation and
+The workflow is path-filtered to the fixture, adapter implementation and
 dependency inputs. It is intentionally separate from normal CI and does
-not run a duplicate app build. **Actual hosted conformance must pass before
-claiming this candidate has been verified against MySQL.** No local Docker
-daemon is necessary to review the source or run ordinary unit tests. Any
-conformance failure identifies a gap to investigate separately; the smoke
-does not modify the production connector, metadata schema or authorization.
+not run a duplicate app build. The initial hosted run exposed a graph defect:
+two distinct same-endpoint FK declarations survived as constraints but only
+one appeared as a relationship. The shared derivation now preserves each
+exact ordered mapping and retains existing ordinary IDs, using a deterministic
+alternate only on ID collision. Exact duplicate mappings produce one graph
+edge; constraint records are unchanged. Historical captured graphs are not
+retroactively repaired. The unchanged regression passed in the
+[disposable hosted MySQL 8.4.13 run](https://github.com/AnshRoshan/db-architect/actions/runs/51996369992),
+including both independent composite mappings. This is actual Linux adapter
+evidence, not universal deployment or database completeness assurance.
+
+No local Docker daemon is necessary for source review or ordinary unit tests.
+A failed conformance run remains a failure. The smoke does not change
+production connector credentials, metadata schema, or authorization.
 
 References: [Official MySQL container](https://hub.docker.com/_/mysql),
 [MySQL information schema visibility](https://dev.mysql.com/doc/refman/8.4/en/information-schema-introduction.html),

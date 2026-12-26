@@ -197,13 +197,15 @@ export async function getScanDetail(scanId: string) {
   const scans = await db.select().from(schemaScans).where(eq(schemaScans.id, scanId)).limit(1);
   if (!scans.length) return null;
   const scan = scans[0];
-  const versions = await db.select().from(schemaVersions).where(eq(schemaVersions.scanId, scanId)).limit(1);
+  // At most two rows detect legacy/inconsistent duplicate version linkage for
+  // the exact scan-detail receipt, without another DB request.
+  const versions = await db.select().from(schemaVersions).where(eq(schemaVersions.scanId, scanId)).limit(2);
   const runs = await db.select().from(analysisRuns).where(eq(analysisRuns.scanId, scanId)).limit(1);
   const findings = runs.length
     ? await db.select().from(analysisFindings).where(eq(analysisFindings.analysisId, runs[0].id))
     : [];
   const layouts = await db.select().from(diagramLayouts).where(eq(diagramLayouts.scanId, scanId)).limit(1);
   const project = await db.select().from(projects).where(eq(projects.id, scan.projectId)).limit(1);
-  const store = scan.dataStoreId ? (await db.select({ id: dataStores.id, name: dataStores.name, role: dataStores.role, engine: dataStores.engine }).from(dataStores).where(and(eq(dataStores.id, scan.dataStoreId),eq(dataStores.projectId,scan.projectId))).limit(1))[0] ?? null : null;
-  return { scan, version: versions[0] ?? null, run: runs[0] ?? null, findings, layout: layouts[0] ?? null, project: project[0] ?? null, store };
+  const store = scan.dataStoreId ? (await db.select({ id: dataStores.id, projectId: dataStores.projectId, name: dataStores.name, role: dataStores.role, engine: dataStores.engine }).from(dataStores).where(and(eq(dataStores.id, scan.dataStoreId),eq(dataStores.projectId,scan.projectId))).limit(1))[0] ?? null : null;
+  return { scan, version: versions[0] ?? null, versionCount: versions.length, run: runs[0] ?? null, findings, layout: layouts[0] ?? null, project: project[0] ?? null, store };
 }

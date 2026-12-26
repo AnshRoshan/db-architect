@@ -295,10 +295,11 @@ schema changes and a generated migration to review.
 | Transform source / target | Yes | Yes | Yes | Yes | — |
 | Advisor | Yes | Yes | Yes | Yes | Yes |
 
-† MySQL and Redis live paths are implemented/type-checked; live-server
-verification limitations are documented in [SECURITY.md](SECURITY.md) and
-[the specification](docs/SPEC.md#6-engine-support-matrix). SQLite capture is
-import-only; its imported models support analysis and reviewable generation.
+† MySQL's metadata adapter is verified against a disposable MySQL 8.4.13
+server ([conformance scope](docs/MYSQL_CONFORMANCE.md)); this is not remote
+TLS or full application-route verification. Redis live sampling remains
+unverified against a live server. SQLite capture is import-only; its imported
+models support analysis and reviewable generation.
 
 The advisor additionally scores SQL Server, DynamoDB, Elasticsearch/OpenSearch,
 ClickHouse and Cassandra. Advisor coverage is not import, live capture or

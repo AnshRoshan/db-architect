@@ -131,9 +131,10 @@ vulnerabilities — report only if you find a way around the mitigation.
   is textual, not DNS pinning or a complete SSRF/egress boundary.
 - **Cross-store links are name-based heuristics.** A link is a candidate, never
   a constraint, and the UI labels it as such.
-- **Live Redis and MySQL paths have not been exercised against real servers** in
-  the build sandbox. The code paths are implemented and type-checked; treat
-  first use on a production connection as a rehearsal.
+- **Live Redis is not yet verified against a real server.** MySQL metadata
+  discovery and selected schema capture passed [disposable MySQL 8.4.13 adapter
+  conformance](docs/MYSQL_CONFORMANCE.md). This tests a loopback fixture, not
+  remote TLS, live row sampling, or complete application/production behavior.
 - **`DB_ARCHITECT_SECRET` falls back to a `DATABASE_URL` digest** when unset.
   Always set it explicitly in a deployment.
 

@@ -6,6 +6,8 @@ import { apiError, requireScan } from "@/lib/auth";
 import { readLiveConfig, scanBinding, MAX_SCAN_AGE_MS } from "@/lib/ask-data-live-policy";
 import { getScanDetail } from "@/lib/scan";
 import { safeRenderedDiagram } from "@/lib/diagram";
+import { deriveCaptureManifest } from "@/lib/capture-manifest";
+import { manifestUuid } from "@/lib/capture-manifest-contract";
 import type { SchemaModel } from "@/lib/schema-model";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +18,14 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const access=await requireScan(id, "read");
     const detail = await getScanDetail(id);
     if (!detail) return NextResponse.json({ error: "Scan not found" }, { status: 404 });
+    // Recheck concrete loaded identity against the authorized selection.
+    // Never choose an arbitrary duplicate version for the visible detail.
+    const projectId=access.project.id;
+    if(detail.scan.id!==manifestUuid(id)||detail.scan.projectId!==projectId||detail.project?.id!==projectId||
+      detail.versionCount>1||detail.version&&(detail.version.scanId!==detail.scan.id||detail.version.projectId!==projectId||
+        detail.version.engine!==detail.scan.engine))
+      return NextResponse.json({error:"Capture linkage is inconsistent or ambiguous."},{status:409,headers:{"Cache-Control":"private, no-store"}});
+    const captureManifest=deriveCaptureManifest(detail,projectId,id);
     // Expose only a coarse eligibility hint, never credential generation or
     // binding digest. Actual review/run independently authorize every request.
     const {liveAnalysisBinding,...scan}=detail.scan;
@@ -33,7 +43,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const diagram = detail.version && detail.layout
       ? safeRenderedDiagram(detail.version.model as unknown as SchemaModel, detail.layout.layout) : null;
     const layout = diagram && detail.layout ? { ...detail.layout, ...diagram } : null;
-    return NextResponse.json({...detail,layout,scan:{...scan,liveCountReady}});
+    // Internal duplicate-version check is not part of the public model.
+    const {versionCount:_versionCount,...publicDetail}=detail;
+    void _versionCount;
+    return NextResponse.json({...publicDetail,layout,scan:{...scan,liveCountReady},captureManifest},{headers:{"Cache-Control":"private, no-store"}});
   } catch (e) {
     return apiError(e);
   }

@@ -166,8 +166,8 @@ const reqSave = (layout: unknown) => new Request("http://127.0.0.1/api/v1/diagra
 const reqReport = (query = `scanId=${scanId}&format=html`) => new Request(`http://127.0.0.1/api/v1/reports?${query}`);
 const reqRead = () => readScan(new Request(`http://127.0.0.1/api/v1/scans/${scanId}`), { params: Promise.resolve({ id: scanId }) });
 function detail(layout: unknown, svg = textCanary) {
-  return { scan: { id: scanId, projectId, createdAt: scope.createdAt, engine: model.engine, status: "completed", liveAnalysisBinding: null },
-    version: { model }, run: { summary }, findings, project: { id: projectId, name: "Fixture" }, layout: { id: "existing", layout, svg, name: "default" } };
+  return { scan: { id: scanId, projectId, dataStoreId:null, source:"upload", createdAt: scope.createdAt, engine: model.engine, status: "completed", liveAnalysisBinding: null },
+    version: { model, id:"00000000-0000-4000-a000-000000000003",scanId,projectId,engine:model.engine,version:1 },versionCount:1,store:null, run: { summary }, findings, project: { id: projectId, name: "Fixture" }, layout: { id: "existing", layout, svg, name: "default" } };
 }
 beforeEach(() => {
   vi.clearAllMocks();

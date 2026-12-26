@@ -1,12 +1,15 @@
 import type { StoredLayout } from "@/components/diagram-studio";
 import type { DashData } from "@/components/views/dashboard-view";
 import type { FindingRow, ModelT, ScanRow } from "@/components/views/types";
+import type { CaptureManifest } from "./capture-manifest-contract";
 
 export type ProjectItem = { id: string; name: string; description?: string; role?: string; organizationName?: string };
 export type CaptureDetail = {
   scan: ScanRow;
   version: { model: ModelT; label?: string | null; version: number; id: string; scanId: string; projectId: string; engine?: string } | null;
   store?: { id: string; name: string; engine?: string } | null;
+  /** Additive scope-bound receipt; legacy responses may omit it. */
+  captureManifest?: CaptureManifest;
   findings: FindingRow[];
   layout: { svg?: string; layout?: StoredLayout } | null;
 };
