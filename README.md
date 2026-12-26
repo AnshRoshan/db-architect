@@ -165,13 +165,18 @@ Keys are sampled with `SCAN` (never `KEYS`), grouped into patterns, and
 described by data type, value shape, TTL coverage, size and memory. Rules flag
 missing TTLs, oversized keys, unstable key types and eviction risk.
 
-### A grounded assistant
+### An evidence-aware assistant
 
 Three modes — architecture review, query and index tuning, operations and
-migrations — answer from the structured model and the findings, citing rule ids.
-Without a provider configured it uses the built-in rule-grounded generator. With
-`ANTHROPIC_API_KEY` or `OPENAI_API_KEY` set, the same grounded context goes to
-that provider and the model id is shown verbatim in the UI.
+migrations — use captured metadata and findings, plus authorized project
+architecture context when available. The built-in, keyless generator returns
+captured object and rule references; its recommendations are not live
+verification. With a provider key **and model ID** configured, the assistant
+sends the question and metadata context to that provider. The explanation is
+explicitly **unverified**: the application does not validate its claims or
+references and does not attach fabricated citations. A failed or unusable
+provider answer falls back to built-in rules, visibly labeled with the actual
+engine and fallback. No source rows are retrieved by this assistant.
 
 ### Reports and artifacts
 
@@ -321,7 +326,7 @@ issued at sign-in.
 | `GET /api/v1/dashboard` | Workspace overview |
 | `GET/POST /api/v1/diagrams` | Saved diagram layouts |
 | `GET /api/v1/reports` | HTML / Markdown / JSON reports |
-| `POST /api/v1/ai` | Grounded assistant |
+| `POST /api/v1/ai` | Architecture assistant with actual answer origin, evidence status and capture scope |
 | `GET /api/health` | Liveness and schema readiness |
 
 ---
