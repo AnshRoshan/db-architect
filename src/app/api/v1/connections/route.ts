@@ -9,27 +9,32 @@ import { parseEngine } from "@/lib/engines";
 import { decryptCredentials, encryptCredentials } from "@/lib/secrets";
 import { audit } from "@/lib/server";
 import { hasExplicitLiveSession } from "@/lib/ask-data-live-policy";
+import { mongoPublicMetadata, mongoPublicTestResult, mongoCredentials } from "@/lib/mongo-privacy";
 
 export const dynamic = "force-dynamic";
 
 function safeConnection(row: typeof databaseConnections.$inferSelect) {
+  // Legacy Mongo rows may already contain URI-derived host/mask or old driver
+  // error messages. Never expose these fields, even before any later test/rotate.
+  const mongo = row.engine === "mongodb";
+  const display = mongo ? mongoPublicMetadata() : row;
   return {
     id: row.id,
     projectId: row.projectId,
     name: row.name,
     engine: row.engine,
-    host: row.host,
-    port: row.port,
+    host: display.host,
+    port: display.port,
     database: row.database,
-    username: row.username,
-    maskedConnection: row.maskedConnection,
+    username: display.username,
+    maskedConnection: display.maskedConnection,
     sslMode: row.sslMode,
     schemaSelection: row.schemaSelection,
     readOnly: row.readOnly,
     purpose: row.purpose,
     status: row.status,
     lastTestedAt: row.lastTestedAt,
-    lastTestResult: row.lastTestResult,
+    lastTestResult: mongo ? mongoPublicTestResult(row.lastTestResult) : row.lastTestResult,
     createdAt: row.createdAt,
     hasCredentials: Boolean(row.secretCiphertext),
   };
@@ -99,14 +104,16 @@ export async function PATCH(req: Request) {
     if(body.purpose!==undefined&&body.purpose!==rows[0].purpose) return NextResponse.json({error:"Connection purpose is immutable. Create a separate dedicated connection."},{status:400});
     if(rows[0].purpose!=="architecture"&&(!hasExplicitLiveSession(req.headers)||!/^application\/json(?:\s*;|$)/i.test(req.headers.get("content-type")??""))) return NextResponse.json({error:"Explicit signed-in JSON request required."},{status:403});
     if (action === "revoke") {
-      const [row] = await db.update(databaseConnections).set({ secretCiphertext: null, status: "revoked", lastTestResult: { ok: false, note: "Credentials revoked" } }).where(eq(databaseConnections.id, rows[0].id)).returning();
+      const [row] = await db.update(databaseConnections).set({ secretCiphertext: null, status: "revoked", lastTestResult: { ok: false, note: "Credentials revoked" }, ...(rows[0].engine === "mongodb" ? mongoPublicMetadata() : {}) }).where(eq(databaseConnections.id, rows[0].id)).returning();
       await audit(access.project.id, user.email, "connection.revoke", "connection", row.id, {});
       return NextResponse.json({ connection: safeConnection(row) });
     }
-    const existing = decryptCredentials<Record<string, unknown>>(rows[0].secretCiphertext);
+    const existing = rows[0].engine === "mongodb" ? mongoCredentials(rows[0].secretCiphertext) : decryptCredentials<Record<string, unknown>>(rows[0].secretCiphertext);
     const next = { ...existing };
     if (rows[0].engine === "mongodb") {
-      if (body.uri) next.uri = String(body.uri);
+      if (body.uri !== undefined) next.uri = typeof body.uri === "string" ? body.uri : "";
+      const valid = getAdapter("mongodb").validate(next);
+      if (!valid.ok) return NextResponse.json({ error: valid.reason }, { status: 400 });
     } else {
       if (body.password) next.password = String(body.password);
       if (body.username) next.username = String(body.username);
@@ -117,7 +124,7 @@ export async function PATCH(req: Request) {
       }
     }
     const encrypted = encryptCredentials(next);
-    const [row] = await db.update(databaseConnections).set({ ...encrypted, name: String(body.name ?? rows[0].name).slice(0, 200), status: "created" }).where(and(eq(databaseConnections.id, rows[0].id), eq(databaseConnections.projectId, access.project.id))).returning();
+    const [row] = await db.update(databaseConnections).set({ ...encrypted, name: String(body.name ?? rows[0].name).slice(0, 200), status: "created", ...(rows[0].engine === "mongodb" ? { ...mongoPublicMetadata(), lastTestedAt: null, lastTestResult: null } : {}) }).where(and(eq(databaseConnections.id, rows[0].id), eq(databaseConnections.projectId, access.project.id))).returning();
     await audit(access.project.id, user.email, "connection.rotate", "connection", row.id, {});
     return NextResponse.json({ connection: safeConnection(row) });
   } catch (e) {

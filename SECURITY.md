@@ -58,6 +58,44 @@ workspace, session and finding data — not your rows.
 - **Data minimisation.** Schemas, shapes and key patterns are persisted. Rows are
   not. Live previews are masked and never stored.
 
+## MongoDB connection privacy
+
+MongoDB connections use the pinned Node.js driver **7.9.1**, fixing
+[CVE-2026-129930 (credential-bearing error disclosure)](https://github.com/mongodb/node-mongodb-native/security/advisories/GHSA-779g-w5r4-wr2x),
+[CVE-2026-129929 (PLAIN NUL credential handling)](https://github.com/mongodb/node-mongodb-native/security/advisories/GHSA-prmg-mvj2-c4f7),
+and the earlier [CVE-2026-126835 (OIDC callback/environment combination)](https://github.com/mongodb/node-mongodb-native/security/advisories/GHSA-c5cf-gf4q-92vj).
+The application validates URI syntax/options locally before saving and uses opaque
+endpoint labels rather than displaying URI components. Mongo client construction,
+connection, operations and cleanup cross a fixed-message error boundary; driver
+logging and command monitoring are disabled for these application connections.
+Only allowlisted boolean/numeric test status and fixed messages are returned or
+stored. Connection labels and the separately supplied database name remain
+workspace metadata; don't include credentials in labels.
+
+Previously saved Mongo display fields or test results may predate this policy.
+The API now hides all legacy URI-derived display fields and filters old test
+results without decrypting credentials during listing. An authorized saved
+Mongo test, rotation or revocation replaces those fields with opaque values;
+there is no automatic bulk rewrite of historical application metadata or logs.
+If a historical credential disclosure is suspected, use normal incident-response
+and credential rotation procedures. This is a driver/privacy-boundary fix, not
+a general MongoDB egress/SSRF redesign or a guarantee about independently run
+generated ETL scripts.
+
+The synthetic regression can be run after `bun run check` and
+`bun run build`, using a separately installed local PostgreSQL distribution
+and Chromium (never an existing or customer database):
+
+```sh
+MONGO_PRIVACY_TEST_PG_ROOT=/path/to/local/postgres \
+CHROMIUM_EXECUTABLE=/path/to/chromium node e2e/mongo-privacy.e2e.mjs
+```
+
+It creates a disposable loopback application metadata database, fictional URI
+markers and a TCP sentinel proving that offline create/rotate and malformed
+legacy requests do not connect to a Mongo source. It checks Connect UI, API,
+stored metadata/audit and application-log redaction, then removes the fixture.
+
 ## Known limitations
 
 These are documented rather than hidden. Please do not report them as
