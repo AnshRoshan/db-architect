@@ -66,8 +66,10 @@ describe("bounded migration change-impact review",()=>{
     const modified=structuredClone(sourceModel);
     const user=modified.entities.find(e=>e.name==="auth.users")!;
     user.comment="PRIVATE_COMMENT";user.fields[0].sampleValues=["PRIVATE_ROW"];user.metadata={secret:"PRIVATE_METADATA"};
-    modified.relationships.push({...modified.relationships[0],id:"inferred",provenance:"inferred_schema",name:"PRIVATE_INFERRED_LABEL"});
-    modified.relationships.push({...modified.relationships[0],id:"missing",fromEntity:"PRIVATE_UNKNOWN_ENDPOINT",toEntity:"auth.users",name:"PRIVATE_RAW_LABEL"});
+    const declared=modified.relationships.find(r=>r.fromEntity==="sales.orders"&&r.toEntity==="auth.users")!;
+    expect(declared).toBeDefined();
+    modified.relationships.push({...declared,id:"inferred",provenance:"inferred_schema",name:"PRIVATE_INFERRED_LABEL"});
+    modified.relationships.push({...declared,id:"missing",fromEntity:"PRIVATE_UNKNOWN_ENDPOINT",toEntity:"auth.users",name:"PRIVATE_RAW_LABEL"});
     const r=ready(buildMigrationImpact(selection,capture("before",modified),capture("after"),diff([change("auth.users")])));
     const a=r.groups[0].before;
     expect(a).toMatchObject({status:"ready",inferredExcluded:1,issueCount:1,directCount:1,boundaryCount:1});

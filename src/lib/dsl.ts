@@ -6,6 +6,7 @@ import {
   EntityModel,
   FieldModel,
   ConstraintModel,
+  type RelationshipModel,
   emptyModel,
   entityId,
   fieldId,
@@ -249,36 +250,80 @@ function normalizeConstraint(k: string): ConstraintModel["kind"] {
   return "check";
 }
 
+/** Exact ordered FK mapping, not just the pair of entity names. Keep
+ * existing explicit edge metadata when it already represents the mapping. */
 export function deriveExplicitRelationships(model: SchemaModel) {
+  const key = (r: RelationshipModel) => JSON.stringify([r.fromEntity, r.fromColumns, r.toEntity, r.toColumns]);
+  const tie = (r: RelationshipModel) => JSON.stringify([r.id, r.name, r.constraintName ?? null, r.cardinality, r.optionality, r.confidence ?? null]);
+  const cmp = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+  const existing = new Map<string, RelationshipModel>();
+  const derived = new Map<string, RelationshipModel>();
+  // Deduplicate only exact explicit mappings, not unrelated inferred evidence.
+  // If a supplied DSL repeats the same mapping, choose its representative
+  // deterministically. A single supplied edge is retained unchanged.
+  const consider = (map: Map<string, RelationshipModel>, r: RelationshipModel) => {
+    const k = key(r), previous = map.get(k);
+    if (!previous || cmp(tie(r), tie(previous)) < 0) map.set(k, r);
+  };
+  for (const r of model.relationships) if (r.provenance === "explicit") consider(existing, r);
   for (const e of model.entities) {
     for (const c of e.constraints) {
-      if (c.kind === "foreign_key" && c.referencedEntity) {
-        const exists = model.relationships.some(
-          (r) => r.fromEntity === e.name && r.toEntity === c.referencedEntity
-        );
-        if (!exists) {
-          model.relationships.push({
-            id: relId(e.name, c.columns, c.referencedEntity, c.referencedColumns ?? []),
-            name: c.name,
-            fromEntity: e.name,
-            fromColumns: c.columns,
-            toEntity: c.referencedEntity,
-            toColumns: c.referencedColumns ?? [],
-            cardinality: "one-to-many",
-            optionality: e.fields.find((f) => c.columns.includes(f.name))?.nullable ? "optional" : "required",
-            provenance: "explicit",
-            constraintName: c.name,
-            confidence: 1,
-          });
-        }
-      }
+      if (c.kind !== "foreign_key" || !c.referencedEntity) continue;
+      const r: RelationshipModel = {
+        id: relId(e.name, c.columns, c.referencedEntity, c.referencedColumns ?? []),
+        name: c.name,
+        fromEntity: e.name,
+        fromColumns: [...c.columns],
+        toEntity: c.referencedEntity,
+        toColumns: [...(c.referencedColumns ?? [])],
+        cardinality: "one-to-many",
+        optionality: e.fields.find((f) => c.columns.includes(f.name))?.nullable ? "optional" : "required",
+        provenance: "explicit",
+        constraintName: c.name,
+        confidence: 1,
+      };
+      if (!existing.has(key(r))) consider(derived, r);
     }
   }
-  // build dependencies
-  model.dependencies = model.relationships.map((r) => ({
+
+  // Existing supplied edges have first choice of their old IDs; newly
+  // derived edges retain relId unless it collides. relId joins columns with
+  // commas, so e.g. ["a,b"] and ["a","b"] can share a legacy ID. Reserve
+  // every preferred ID and use a domain-separated exact mapping hash only
+  // for an actual collision. Canonical sort prevents input-order ID drift.
+  const sorted = (m: Map<string, RelationshipModel>) => [...m.entries()].sort(([a], [b]) => cmp(a, b));
+  const existingOrdered = sorted(existing), derivedOrdered = sorted(derived);
+  const candidates = [...existingOrdered, ...derivedOrdered];
+  const used = new Set(model.relationships.filter(r => r.provenance !== "explicit").map(r => r.id));
+  const reserved = new Set([...used, ...candidates.map(([, r]) => r.id)]);
+  const assigned = new Map<string, RelationshipModel>();
+  for (const [k, r] of candidates) {
+    let id = r.id;
+    if (used.has(id)) {
+      let salt = 0;
+      do {
+        id = stableId("rel-exact-mapping", k, String(salt++));
+      } while (reserved.has(id) || used.has(id));
+    }
+    used.add(id);
+    assigned.set(k, id === r.id ? r : { ...r, id });
+  }
+  // Preserve the position of supplied edges (and all unrelated inferred
+  // edges). Append newly derived mappings in canonical order. Re-running
+  // this function is idempotent, without changing the constraint records.
+  const emitted = new Set<string>();
+  const relationships: RelationshipModel[] = [];
+  for (const r of model.relationships) {
+    if (r.provenance !== "explicit") { relationships.push(r); continue; }
+    const k = key(r);
+    if (!emitted.has(k)) { relationships.push(assigned.get(k)!); emitted.add(k); }
+  }
+  for (const [k] of derivedOrdered) relationships.push(assigned.get(k)!);
+  model.relationships = relationships;
+  model.dependencies = relationships.map((r) => ({
     from: r.fromEntity,
     to: r.toEntity,
-    kind: "fk",
+    kind: r.provenance === "explicit" ? "fk" : r.provenance === "user_confirmed" ? "reference" : "inferred",
   }));
 }
 

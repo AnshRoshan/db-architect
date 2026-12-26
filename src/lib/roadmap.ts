@@ -31,7 +31,7 @@ export const SPEC_ITEMS: SpecItem[] = [
   { id: "CONN-3", area: "Connections", title: "SSH tunnel / private link", status: "planned", priority: "P3", notes: "" },
   { id: "ENG-1", area: "Engines", title: "PostgreSQL import + live introspection", status: "shipped", priority: "P0", notes: "" },
   { id: "ENG-2", area: "Engines", title: "MongoDB import + bounded sampling", status: "shipped", priority: "P0", notes: "BSON class detection; array element shapes." },
-  { id: "ENG-3", area: "Engines", title: "MySQL import + live introspection", status: "shipped", priority: "P0", notes: "Live path implemented; verified against SQL fixtures (no MySQL server in CI sandbox)." },
+  { id: "ENG-3", area: "Engines", title: "MySQL import + live introspection", status: "shipped", priority: "P0", notes: "Hosted disposable MySQL 8.4.13 adapter conformance: scoped metadata, composite keys and declared mappings; not remote TLS or full application verification." },
   { id: "ENG-4", area: "Engines", title: "SQLite import", status: "shipped", priority: "P1", notes: "File-based — DDL import only." },
   { id: "ENG-5", area: "Engines", title: "SQL Server adapter", status: "next", priority: "P1", notes: "" },
   { id: "ENG-6", area: "Engines", title: "Redis key-model adapter", status: "shipped", priority: "P2", notes: "SCAN-based sampling, key patterns, TTL coverage, big keys. Live path type-checked; model builder covered by tests (no Redis server in CI sandbox)." },

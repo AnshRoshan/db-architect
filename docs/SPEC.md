@@ -24,7 +24,7 @@ Principles (non-negotiable):
 |---|------|--------|
 | 1 | Cross-engine Transformation Studio | **Shipped** |
 | 2 | Database Selection Advisor | **Shipped** |
-| 3 | MySQL support | **Shipped** (live path unit-verified via fixtures; no MySQL server in the build sandbox) |
+| 3 | MySQL support | **Shipped** (disposable hosted MySQL 8.4.13 metadata adapter [conformance](MYSQL_CONFORMANCE.md); not full app or remote TLS verification) |
 | 4 | SQLite support (import/analysis/migrations/transform) | **Shipped** |
 | 5 | SQL Server support | Next |
 | 6 | Offline PostgreSQL EXPLAIN JSON diagnostics; broader workload evidence ingestion | In progress |
@@ -160,7 +160,7 @@ AI handoff export/round-trip verification, internal audit invariants, and UI/DOM
 End-to-end scripts live in `e2e/` and need a running app: `bun run e2e` (HTTP-level, multi-schema +
 multi-datastore) and `bun run e2e:auth` (browser-level auth flow via Playwright).
 
-Not yet covered: live MySQL/Mongo integration tests (need service containers), UI end-to-end, load tests.
+MySQL metadata adapter conformance now runs against a disposable hosted MySQL server. Full MySQL application-route integration, live Mongo integration and load tests remain outside that suite.
 
 ## 9. Known gaps (honest list)
 
@@ -208,7 +208,7 @@ Keys are grouped into patterns (`session:{session_id}`); each pattern is an enti
 
 - Cross-store links are name-based heuristics; confidence is shown and nothing is asserted as a constraint.
 - Flows are documentation supplied by the user; replication lag and real traffic are not measured.
-- Live Redis and live MySQL multi-database scans are implemented and type-checked but have not been run against real servers in the build sandbox. Live PostgreSQL multi-schema introspection is verified end to end (`e2e/architecture.e2e.mjs`).
+- Live Redis is implemented and type-checked but not yet verified against a real server. MySQL multi-database metadata discovery and scoped capture are verified at the adapter boundary against disposable MySQL 8.4.13 ([scope](MYSQL_CONFORMANCE.md)). Live PostgreSQL multi-schema introspection is verified end to end (`e2e/architecture.e2e.mjs`).
 - MongoDB is still sampled one database per datastore.
 
 ## 11. Requirements-driven Redesign Studio & Portable AI Handoff
@@ -250,7 +250,7 @@ The PostgreSQL Explorer receipt derives exact authorized capture scope, app-repo
 
 ## Captured dependency and change impact
 
-Implemented in Explorer's Impact tab: validated declared referring-to-referenced mappings, direct dependencies and reverse dependents, bounded deterministic shortest paths, ordered composite field pairs, actual graph cycles/self-loops, separate non-authoritative inferred links, and visible partial/ambiguous/missing evidence. The input is the already authorized current captured project/store/scan/version only, not an independent source connection. No API, query execution, live traffic, inferred transitive lineage, cascade prediction, migration assurance or data/column-level provenance. Multiple same-endpoint constraints can be omitted by canonical relationship ingestion; this is not a complete constraint inventory. See [Dependency impact scope and limits](DEPENDENCY_IMPACT.md).
+Implemented in Explorer's Impact tab: validated declared referring-to-referenced mappings, direct dependencies and reverse dependents, bounded deterministic shortest paths, ordered composite field pairs, actual graph cycles/self-loops, separate non-authoritative inferred links, and visible partial/ambiguous/missing evidence. The input is the already authorized current captured project/store/scan/version only, not an independent source connection. No API, query execution, live traffic, inferred transitive lineage, cascade prediction, migration assurance or data/column-level provenance. New relational derivation preserves distinct ordered mappings sharing endpoints, with identical mappings represented once and captured constraint declarations retained. Historical captures may omit mappings; this is not a complete constraint inventory. See [Dependency impact scope and limits](DEPENDENCY_IMPACT.md).
 
 ## Workload Plans: offline PostgreSQL plan diagnostics
 
