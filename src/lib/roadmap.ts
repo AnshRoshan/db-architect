@@ -19,6 +19,9 @@ export const TOP_10: TopItem[] = [
 ];
 
 export const SPEC_ITEMS: SpecItem[] = [
+  { id: "ask-data", area: "Data intelligence", title: "Ask Data / DataTalker — captured schema and reviewable query planning", status: "shipped", priority: "P1", notes: "Native, deterministic guided questions, scoped schema evidence, PostgreSQL/MySQL/SQLite table SELECT proposals and two isolated in-memory practice recipes. No external AI, database execution or stored result rows." },
+  { id: "ask-data-live", area: "Data intelligence", title: "Consent-gated live read-only query capability", status: "planned", priority: "P2", notes: "Separate opt-in design; tenant RBAC, SSRF-aware connectors, least-privilege credentials, dialect validation/allowlist, bounded execution, timeouts, quotas, output minimisation and audit evidence. No live executor today." },
+
   { id: "AUTH-1", area: "Platform", title: "Accounts, sessions, password hashing", status: "shipped", priority: "P0", notes: "scrypt, HTTP-only sessions, 7-day expiry." },
   { id: "AUTH-2", area: "Platform", title: "Workspaces, projects, 5-role RBAC", status: "shipped", priority: "P0", notes: "Enforced server-side per request; tenant isolation verified." },
   { id: "AUTH-3", area: "Platform", title: "Password reset by email, SSO", status: "planned", priority: "P2", notes: "Needs outbound email provider." },
