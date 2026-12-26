@@ -4,7 +4,9 @@ The source in `website/` is a small **static project overview**, separate from
 the Next.js application at `src/app/`. It does not host sign-in, workspaces,
 database connections, source data, live previews, a provider, or an API.
 The architecture workbench is a fictional, interactive illustration, not a
-live database, analyzer result or performance measurement.
+live database, analyzer result or performance measurement. The workbench uses
+a fixed commerce schema with four entities, three declared references and one
+separate inferred mapping.
 
 ## Preview locally
 
@@ -26,24 +28,39 @@ node --check website/site.js
 
 All three pages and assets use relative URLs so they also work under the
 project path `/db-architect/`. Manually smoke-check the site on desktop and
-320–390 px wide screens: navigation and section anchors; the Capture, Model
-and Review buttons using mouse and keyboard; copy the setup commands; use
-Escape to close the mobile menu. Check that reduced-motion settings suppress
-animation and pointer tilt. The pages and diagram remain readable without
-JavaScript. A browser network inspection should show only local assets before
-the visitor follows an explicit GitHub link. Do not test against a real source
-database.
+320–390 px wide screens: navigation and section anchors; select a table in the
+Schema map or entity picker; step through Impact and Review using mouse and
+keyboard; copy the setup commands; use Escape to close the mobile menu.
+Check that reduced-motion settings suppress transitions. The pages and
+diagram remain readable without JavaScript. A browser network inspection
+should show only local assets before the visitor follows an explicit GitHub
+link. Do not test against a real source database.
 
-## Artwork and typography
-
-The database architecture illustration is original SVG projected from
-orthographic coordinates. To change its geometry, edit
-`scripts/website/render_model.py` and regenerate the inline source:
+An optional browser smoke test (using the project's existing Playwright
+development dependency and locally installed Chromium) exercises every
+fictional entity and both path directions, keyboard tabs, mobile layout and
+menu, copy commands, offline-only requests and the no-JavaScript fallback:
 
 ```sh
-python scripts/website/render_model.py --inline
-python scripts/website/check_site.py
+node scripts/website/check_workbench.mjs
 ```
+
+If your environment already supplies Chromium, set `CHROMIUM_EXECUTABLE`
+to its local executable. The test hosts only `website/` on loopback under
+the real project subpath and never calls the application or a provider.
+
+## Workbench and typography
+
+The product-like preview is original HTML/CSS with an inline SVG for the
+table-level relationship arrows. Its fixed graph is defined in
+`website/index.html`. `website/site.js` reads that fixture, shows one shortest
+declared path per reached entity in either direction, and keeps inferred
+mappings out of traversal. Review illustrates a hypothetical field rename
+and the selected table's captured neighborhood; it is not an actual
+analyzer result, field-specific dependency assessment, migration or query.
+Keep the exact synthetic relationships in both website checks synchronized
+when intentionally changing the fixture. Do not introduce any real schema,
+credentials, runtime lineage or measured data.
 
 The brand's database glyph is consistent with the app identity. DM Sans and
 Space Grotesk are self-hosted fonts under the included SIL Open Font License

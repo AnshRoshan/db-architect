@@ -3,8 +3,6 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 import re
-import subprocess
-import sys
 
 REPO = Path(__file__).resolve().parents[2]
 SITE = REPO / "website"
@@ -24,6 +22,13 @@ class Page(HTMLParser):
         self.csp = []
         self.current = []
         self.h1 = 0
+        self.entities = {}
+        self.edges = []
+        self.tab_names = []
+        self.entity_selections = []
+        self.picker_options = []
+        self.active_node = None
+        self.active_picker = False
         self.feed(path.read_text(encoding="utf-8"))
 
     def handle_starttag(self, tag, attrs):
@@ -50,6 +55,37 @@ class Page(HTMLParser):
             self.controls.extend(attrs["aria-controls"].split())
         if "data-copy" in attrs:
             self.controls.append(attrs["data-copy"])
+        if "data-wb-node" in attrs:
+            assert tag == "button" and "disabled" in attrs
+            self.active_node = attrs["data-wb-node"]
+            assert self.active_node not in self.entities
+            self.entities[self.active_node] = {}
+        if "data-field-name" in attrs:
+            fields = self.entities[self.active_node]
+            name = attrs["data-field-name"]
+            assert name not in fields
+            fields[name] = (attrs["data-field-type"], attrs["data-field-key"])
+        if "data-link-kind" in attrs:
+            assert tag == "path"
+            self.edges.append(tuple(attrs["data-link-" + key] for key in
+                                    ("from", "from-field", "to", "to-field", "kind")))
+        if "data-wb-tab" in attrs:
+            assert tag == "button" and attrs["role"] == "tab" and "disabled" in attrs
+            self.tab_names.append((attrs["data-wb-tab"], attrs["aria-selected"], attrs["tabindex"]))
+        if "data-wb-select" in attrs:
+            assert tag == "button" and "disabled" in attrs
+            self.entity_selections.append((attrs["data-wb-select"], attrs["aria-pressed"]))
+        if attrs.get("id") == "wb-entity-select":
+            assert tag == "select" and "disabled" in attrs
+            self.active_picker = True
+        if self.active_picker and tag == "option":
+            self.picker_options.append((attrs["value"], "selected" in attrs))
+
+    def handle_endtag(self, tag):
+        if tag == "button":
+            self.active_node = None
+        if tag == "select":
+            self.active_picker = False
 
 
 def resolve(base, value):
@@ -86,11 +122,29 @@ def main():
     css = SITE / "styles.css"
     for asset in re.findall(r'url\(["\']?([^"\')]+)["\']?\)', css.read_text(encoding="utf-8")):
         resolve(css, asset)
-    page = (SITE / "index.html").read_text(encoding="utf-8")
-    generated = subprocess.check_output([sys.executable, str(REPO / "scripts" / "website" / "render_model.py")], text=True).strip()
-    embedded = page.split("<!-- MODEL START -->", 1)[1].split("<!-- MODEL END -->", 1)[0].strip()
-    assert generated == embedded, "model source changed; run render_model.py --inline"
-    print("Three pages: unique IDs and headings, local resources and links, documentation paths, CSP, exact generated model PASS.")
+    # Fixed fictional source of truth. Fail if a visual relationship, selection,
+    # or key declaration diverges from the sample used by the local preview.
+    sample = pages[SITE / "index.html"]
+    assert sample.entities == {
+        "auth.users": {"id": ("uuid", "PK"), "email": ("text", "")},
+        "sales.orders": {"id": ("uuid", "PK"), "user_id": ("uuid", "FK"), "product_hint": ("uuid", "")},
+        "sales.order_items": {"id": ("uuid", "PK"), "order_id": ("uuid", "FK"), "product_id": ("uuid", "FK")},
+        "catalog.products": {"id": ("uuid", "PK"), "sku": ("text", "")},
+    }, sample.entities
+    assert len(sample.edges) == 4 and set(sample.edges) == {
+        ("sales.orders", "user_id", "auth.users", "id", "declared"),
+        ("sales.order_items", "order_id", "sales.orders", "id", "declared"),
+        ("sales.order_items", "product_id", "catalog.products", "id", "declared"),
+        ("sales.orders", "product_hint", "catalog.products", "id", "inferred"),
+    }, sample.edges
+    for source, field, target, key, kind in sample.edges:
+        assert sample.entities[source][field][1] == ("FK" if kind == "declared" else "")
+        assert sample.entities[target][key][1] == "PK"
+    expected = [(name, str(name == "sales.orders").lower()) for name in sample.entities]
+    assert sorted(sample.entity_selections) == sorted(expected * 2), sample.entity_selections
+    assert sorted(sample.picker_options) == sorted((name, name == "sales.orders") for name in sample.entities)
+    assert sample.tab_names == [("schema", "true", "0"), ("impact", "false", "-1"), ("review", "false", "-1")]
+    print("Three pages: unique IDs and headings, local resources and links, documentation paths, CSP, exact fictional relationships and controls PASS.")
 
 
 if __name__ == "__main__":
