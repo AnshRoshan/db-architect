@@ -5,15 +5,20 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report this. Deterministic rule output,
-        parser behaviour and migration generation are the areas where a
-        reproducible report is most valuable.
+        Thanks for taking the time to report this. A concise, reproducible
+        report is the best way to help us isolate a defect.
+
+        This form is public. Use only synthetic inputs and sanitized logs;
+        never paste real schemas, rows, credentials, connection strings,
+        sensitive query plans, or screenshots containing customer information.
+        For a suspected vulnerability, use [private security reporting](https://github.com/AnshRoshan/db-architect/security/advisories/new)
+        rather than this form.
 
   - type: textarea
     id: what-happened
     attributes:
       label: What happened
-      description: What did you observe, and what did you expect instead?
+      description: What did you observe, and what outcome would demonstrate that the defect is fixed?
       placeholder: The generated migration dropped a NOT NULL constraint that the source schema had.
     validations:
       required: true
@@ -22,10 +27,10 @@ body:
     id: reproduce
     attributes:
       label: Steps to reproduce
-      description: Minimal input and the exact steps.
+      description: Minimal synthetic input and the exact steps, including the selected engine, workspace or capture where relevant.
       placeholder: |
-        1. Import the attached DDL dump
-        2. Open Transform
+        1. Import the synthetic DDL below
+        2. Open Transform for the imported capture
         3. Select PostgreSQL -> MySQL
     validations:
       required: true
@@ -33,16 +38,22 @@ body:
   - type: textarea
     id: input
     attributes:
-      label: Input
-      description: The DDL, JSON, key dump or connection configuration that triggers it. Remove credentials - the app never needs them in a report.
-      render: shell
+      label: Synthetic input
+      description: Minimal fictional DDL, JSON, key pattern or offline fixture that triggers the problem. Omit real database names, connection details, production dumps and secrets.
+      render: text
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and scope
+      description: If relevant, distinguish observed output from expected or inferred behavior. Include the evidence level, rule ID or capture version; mark unavailable context as unknown, without sharing real identifiers.
 
   - type: textarea
     id: logs
     attributes:
-      label: Logs or error output
-      description: Server output, browser console errors or the rule id that fired.
-      render: shell
+      label: Sanitized logs or error output
+      description: Relevant error text or console output only, with connection strings, credentials, SQL values, user/workspace identifiers and row data removed.
+      render: text
 
   - type: dropdown
     id: area
@@ -51,16 +62,17 @@ body:
       options:
         - Schema import / parsing
         - Live introspection
-        - Diagram
-        - Analysis rules
+        - Diagram / dependency impact
+        - Analysis rules & evidence
         - Diff & Migrate
         - Transformation Studio
-        - Database Advisor
+        - Workload Plans / Database Advisor
         - Architecture view
         - Authentication & workspaces
         - Reports
-        - AI Assistant
+        - Ask Data / AI Assistant
         - Landing page / UI
+        - Infrastructure / deployment
         - Documentation
         - Something else
     validations:
@@ -71,14 +83,16 @@ body:
     attributes:
       label: Engine involved
       placeholder: PostgreSQL, MySQL, SQLite, MongoDB, Redis
+    validations:
       required: false
 
   - type: input
     id: version
     attributes:
       label: Version or commit
-      description: The commit SHA, release tag, or local build you are running.
-      required: false
+      description: The commit SHA, release tag, or local build you are running. If you cannot find it, say unknown.
+    validations:
+      required: true
 
   - type: checkboxes
     id: checks
@@ -87,5 +101,7 @@ body:
       options:
         - label: I searched the existing issues and this has not been reported.
           required: true
-        - label: I removed credentials and other sensitive data from the report.
+        - label: All reproduction inputs are synthetic and any logs or images are sanitized of credentials and sensitive data.
+          required: true
+        - label: This is not a suspected security vulnerability.
           required: true

@@ -6,12 +6,13 @@
 |---|---|
 | Report a bug | [Open an issue](https://github.com/AnshRoshan/db-architect/issues/new?template=bug_report.yml) |
 | Suggest a feature | [Open an issue](https://github.com/AnshRoshan/db-architect/issues/new?template=feature_request.yml) |
+| Contribute to a feature | [Community roadmap (#41)](https://github.com/AnshRoshan/db-architect/issues/41) · [Help wanted](https://github.com/AnshRoshan/db-architect/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) |
 | Ask a usage question | [Discussions](https://github.com/AnshRoshan/db-architect/discussions) |
 | Report a vulnerability | [Security advisories](https://github.com/AnshRoshan/db-architect/security/advisories/new) — not a public issue |
 
 There is no paid support channel. The project is maintained in the open and
-responses land best when the report includes a minimal reproduction — a DDL
-dump, a JSON document, or a Redis key dump that triggers the behaviour.
+responses land best when the report includes a minimal synthetic reproduction —
+DDL, JSON, or fictional Redis keys that trigger the behaviour.
 
 ## Before you file
 
@@ -19,15 +20,18 @@ dump, a JSON document, or a Redis key dump that triggers the behaviour.
    and rule bugs are often already known.
 2. Check [docs/SPEC.md](docs/SPEC.md) for the intended behaviour, the engine
    support matrix and the honest list of known gaps.
-3. Remove credentials from anything you attach. The app never needs a password
-   to reproduce a parsing, rule or migration bug.
+3. Use synthetic inputs and sanitize logs and screenshots. Never share customer
+   or live schemas, rows, credentials, connection strings, sensitive plans or
+   identifiers in a public issue. For suspected vulnerabilities, see
+   [SECURITY.md](SECURITY.md).
 
 ## Common questions
 
 **Do I need a database to try it?**
-No. The landing page has a one-click demo workspace with a seeded PostgreSQL
-(8 schemas), MongoDB and Redis. Live connections, workspaces and sign-in need
-`DATABASE_URL` pointing at a PostgreSQL instance.
+The local landing page can render without one, but the interactive demo,
+workspaces and sign-in need `DATABASE_URL` pointing at an application metadata
+PostgreSQL instance. The demo seeds example PostgreSQL (8 schemas), MongoDB
+and Redis models; no separate source database or AI provider key is needed.
 
 **The build fails with "DATABASE_URL is required".**
 The connection pool is created lazily now, so the build itself should succeed.
