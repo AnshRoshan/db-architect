@@ -1,20 +1,25 @@
 name: Feature request
-description: Suggest a capability or an engine
+description: Suggest a capability, a new engine or a contributor milestone
 labels: ["enhancement", "needs triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        DB Architect adds databases in order of real-world usage and finishes the
-        top few before starting the next. Requests that fit the current
-        architecture are the easiest to land.
+        Start with the [community roadmap (#41)](https://github.com/AnshRoshan/db-architect/issues/41)
+        and [help wanted issues](https://github.com/AnshRoshan/db-architect/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+        If the proposal already exists, comment there with your first milestone
+        instead of opening a duplicate. Read the [contributor guide](https://github.com/AnshRoshan/db-architect/blob/main/CONTRIBUTING.md).
+
+        This form is public. Use synthetic inputs only; do not include production
+        schemas, rows, credentials, connection strings, sensitive plans or logs.
+        Report vulnerabilities [privately](https://github.com/AnshRoshan/db-architect/security/advisories/new).
 
   - type: textarea
     id: problem
     attributes:
       label: The problem
       description: What are you trying to do that is hard today? Describe the situation, not the solution.
-      placeholder: I cannot tell whether a foreign key in another schema is enforced, because the diagram draws it the same as an inferred relationship.
+      placeholder: I need to distinguish captured declared references from inferred links when reviewing a change.
     validations:
       required: true
 
@@ -22,7 +27,33 @@ body:
     id: proposal
     attributes:
       label: Proposed change
-      description: What should the product do differently?
+      description: What should the product do differently? Link any related roadmap track or dependency.
+    validations:
+      required: true
+
+  - type: textarea
+    id: first-milestone
+    attributes:
+      label: First usable milestone
+      description: Describe one reviewable vertical slice, the starting area of the code, dependencies and what is out of scope. For a design-first proposal, identify the design decision to settle before implementation.
+      placeholder: Add an offline importer for a fixed synthetic artifact, document unsupported cases, and defer live connections until a separate reviewed milestone.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance tests
+      description: Describe observable success and rejection/omission cases, using synthetic or mock fixtures. Include the exact engine/scope where relevant and how a reviewer can reproduce the result.
+      placeholder: A valid artifact yields a deterministic result; malformed or unsupported input is rejected or explicitly omitted; no source connection is made.
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence-boundaries
+    attributes:
+      label: Evidence and safety boundaries
+      description: Which facts are captured or measured, and which are heuristic, inferred or hypothetical? Explain what the feature cannot establish; for a docs/UI-only change, state that if applicable. Keep read-only defaults, consent, metadata privacy, scope and compatibility intact.
     validations:
       required: true
 
@@ -33,18 +64,19 @@ body:
       options:
         - New database engine
         - Schema import / parsing
-        - Live introspection
-        - Architecture & cross-store analysis
-        - Diagram
-        - Analysis rules
-        - Diff & Migrate
+        - Capture, introspection & conformance
+        - Architecture, diagram & dependency impact
+        - Analysis rules & evidence
+        - Diff & Migrate / review artifacts
         - Transformation Studio
-        - Database Advisor
-        - Reports
-        - AI Assistant
+        - Workload Plans / Database Advisor
+        - Ask Data / AI Assistant
+        - Catalog, quality & lineage evidence
+        - Reports & collaboration
         - Workspaces, auth & RBAC
         - Infrastructure / deployment
-        - Documentation
+        - Documentation / UI
+        - Something else
     validations:
       required: true
 
@@ -52,7 +84,7 @@ body:
     id: alternatives
     attributes:
       label: Alternatives considered
-      description: Workarounds you have used, or features that solve a similar problem.
+      description: Workarounds, existing open-source integrations or smaller approaches you considered.
     validations:
       required: false
 
@@ -61,7 +93,9 @@ body:
     attributes:
       label: Checks
       options:
-        - label: I searched the existing issues and discussions for this.
+        - label: I checked the roadmap and existing issues for a related feature.
           required: true
-        - label: This is about the product, not a bug in the current behaviour.
+        - label: This is a feature proposal, not a bug or vulnerability in existing behavior.
+          required: true
+        - label: This proposal contains no private or production data, credentials or sensitive artifacts.
           required: true

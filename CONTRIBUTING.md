@@ -4,6 +4,31 @@ Thanks for taking the time to contribute. This project is about making database
 structure legible and defensible, so contributions that improve accuracy,
 evidence quality or honesty are the most valuable.
 
+## Own a feature
+
+The [community roadmap (#41)](https://github.com/AnshRoshan/db-architect/issues/41)
+links the feature tracks, their dependencies and acceptance criteria. The
+[help wanted queue](https://github.com/AnshRoshan/db-architect/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)
+marks tracks open for contributor proposals.
+
+1. Check the linked issue and its discussion for any work already underway.
+   For a new idea, use the feature request form rather than creating duplicate
+   issues or competing implementations.
+2. Comment with your first usable milestone, where you intend to start,
+   acceptance tests, evidence limitations and dependencies. A useful vertical
+   slice is better than an oversized pull request.
+3. Agree on scope with maintainers before major implementation. Design-first
+   tracks need a reviewed design; maintainer-coordinated tracks are not open for
+   self-assignment. A comment is a proposal, not an automatic reservation.
+4. Open a focused pull request against the agreed milestone, link the issue,
+   include reproducible tests and explicitly state remaining gaps. Close a
+   track only if all its agreed acceptance criteria are met.
+
+Use synthetic fixtures and non-sensitive mock inputs for reports, screenshots
+and tests. Never include live/customer schema or rows, credentials, connection
+strings, secrets, raw query plans, or sensitive logs in public issues/PRs.
+A suspected vulnerability belongs in the [private reporting channel](SECURITY.md).
+
 ## Principles the codebase follows
 
 These are not style preferences — they are the reason the output can be trusted.
@@ -30,9 +55,11 @@ cp .env.example .env.local   # set DATABASE_URL
 bun run dev
 ```
 
-The app runs without a database for most screens (there is a seeded demo
-workspace), but live connections, workspaces and authentication need
-PostgreSQL.
+Set `DATABASE_URL` to a local PostgreSQL 14+ application metadata database.
+The local landing page can render without it, but the interactive synthetic
+demo, workspaces, sign-in and live features need it. The seeded demo does not
+need a separate source database or AI provider key. See the
+[README setup](README.md#getting-started).
 
 ### TypeScript 7 and the TypeScript 6 API side by side
 
@@ -59,7 +86,11 @@ bun run check   # lint + typecheck + tests
 bun run build   # production build
 ```
 
-CI runs the same commands, plus CodeQL. All three must pass.
+CI runs lint, typecheck, tests and build, plus CodeQL. Add targeted
+regressions for the agreed acceptance criteria and explain any checks that
+could not be run. For changes involving evidence, capture identity, tenant
+scope or connection policies, include negative cases and state the
+compatibility and privacy boundaries that remain in force.
 
 ## Where things live
 
@@ -141,9 +172,10 @@ docs: explain the ARCH-004 rule in the spec
 
 ## Reporting bugs
 
-Use the bug report template. A minimal DDL or JSON input that reproduces the
-problem is worth more than a long description. Never paste credentials — the
-app does not need them to reproduce a parsing or rule bug.
+Use the bug report template. A minimal synthetic DDL or JSON input that
+reproduces the problem, the exact version and the expected behavior are worth
+more than a long description. Never attach production dumps, real credentials
+or sensitive metadata, row data, plans, screenshots, or logs.
 
 ## Security issues
 

@@ -9,6 +9,8 @@ Every schema. Every datastore. One architecture.
 
 **[Website](https://anshroshan.github.io/db-architect/) · [Architecture](https://anshroshan.github.io/db-architect/architecture.html) · [Get started](https://anshroshan.github.io/db-architect/start.html)**
 
+**[Own a feature](https://github.com/AnshRoshan/db-architect/issues/41) · [Help wanted](https://github.com/AnshRoshan/db-architect/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22) · [Contributor guide](CONTRIBUTING.md)**
+
 [![CI](https://github.com/AnshRoshan/db-architect/actions/workflows/ci.yml/badge.svg)](https://github.com/AnshRoshan/db-architect/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/AnshRoshan/db-architect/actions/workflows/codeql.yml/badge.svg)](https://github.com/AnshRoshan/db-architect/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-6366f1.svg)](LICENSE)
@@ -417,14 +419,25 @@ Known limitations are documented rather than hidden — see
 The in-app **Roadmap** view renders the same data from
 [`src/lib/roadmap.ts`](src/lib/roadmap.ts).
 
+The [community roadmap (#41)](https://github.com/AnshRoshan/db-architect/issues/41)
+separates proposed feature tracks from shipped capabilities and links their
+dependencies and acceptance criteria.
+
 ---
 
 ## Contributing
 
-Issues and pull requests are welcome — start with
-[CONTRIBUTING.md](CONTRIBUTING.md). The short version: deterministic rules
-first, evidence on every finding, read-only by default, and never reuse a
-rule id.
+**Want to own a feature?** Start with the
+[community roadmap](https://github.com/AnshRoshan/db-architect/issues/41) or
+[issues marked help wanted](https://github.com/AnshRoshan/db-architect/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+Comment on the existing issue with a small first milestone, how you would
+test it, and any dependencies. Agree on scope before a large implementation;
+maintainer-coordinated and design-first tracks need an agreed approach.
+
+New ideas and focused fixes are welcome too. Read [CONTRIBUTING.md](CONTRIBUTING.md):
+deterministic rules first, evidence on every finding, read-only by default, and
+never reuse a rule id. Use synthetic examples, not production data or credentials.
+Report security vulnerabilities [privately](SECURITY.md).
 
 ```bash
 bun run check   # lint + typecheck + tests
