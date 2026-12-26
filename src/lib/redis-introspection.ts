@@ -86,7 +86,7 @@ function jsonShape(prefix: string): Record<string, unknown> | string[] | null {
 }
 
 export async function introspectRedis(cfg: RedisConnConfig, onStage?: (s: string) => void): Promise<SchemaModel> {
-  const maxKeys = Math.max(100, Math.min(Number(cfg.maxKeys) || 2000, 20000));
+  const maxKeys = Math.floor(Math.max(100, Math.min(Number(cfg.maxKeys) || 2000, 20000)));
   onStage?.("connecting");
   const first = await open(cfg);
   let version: string | null = null;
@@ -107,25 +107,33 @@ export async function introspectRedis(cfg: RedisConnConfig, onStage?: (s: string
   else dbs = [cfg.db ?? 0];
   if (!dbs.length) dbs = [cfg.db ?? 0];
   dbs = [...new Set(dbs)].slice(0, 16);
-  const perDb = Math.max(50, Math.floor(maxKeys / dbs.length));
+  // Split one total budget; a separate minimum per database can otherwise
+  // exceed the requested cap when multiple logical databases are selected.
+  const baseBudget = Math.floor(maxKeys / dbs.length);
 
   onStage?.("introspecting");
   const samples: RedisKeySample[] = [];
   let totalKeys = 0;
-  for (const db of dbs) {
+  for (const [index, db] of dbs.entries()) {
+    const perDb = baseBudget + (index < maxKeys % dbs.length ? 1 : 0);
     const client = await open(cfg, db);
     try {
       totalKeys += await client.dbsize();
-      const keys: string[] = [];
+      // Redis SCAN may return the same key more than once during iteration.
+      // Count each sampled key once and never enqueue more than the budget.
+      const seenKeys = new Set<string>();
       let cursor = "0";
       let rounds = 0;
       do {
         const [next, batch] = await client.scan(cursor, "MATCH", cfg.match || "*", "COUNT", 500);
         cursor = next;
-        keys.push(...batch);
+        for (const key of batch) {
+          seenKeys.add(key);
+          if (seenKeys.size >= perDb) break;
+        }
         rounds++;
-      } while (cursor !== "0" && keys.length < perDb && rounds < 400);
-      keys.length = Math.min(keys.length, perDb);
+      } while (cursor !== "0" && seenKeys.size < perDb && rounds < 400);
+      const keys = [...seenKeys];
 
       const local: RedisKeySample[] = [];
       for (let i = 0; i < keys.length; i += 250) {
