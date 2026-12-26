@@ -167,6 +167,63 @@ function boundItem(group:ImpactGroup):ImpactGroup{
   return group;
 }
 
+export type MigrationImpactGroups = { groups:ImpactGroup[]; totalGroups:number; omittedGroups:number; skippedRows:number };
+export type MigrationImpactProjectionUnavailable = { status:"unavailable"; reason:ReviewUnavailable };
+export type MigrationImpactProjection = ({status:"ready"} & MigrationImpactGroups) | MigrationImpactProjectionUnavailable;
+const unavailableProjection=(reason:ReviewUnavailable):MigrationImpactProjectionUnavailable=>({status:"unavailable",reason});
+
+/** Pure bounded projection. Receives only already validated, same-scope models.
+ * The authenticated Compare wrapper below retains its separate authorization
+ * and capture-linkage checks. The envelope is included in the byte budget. */
+function projectGroups<Envelope extends {status:"ready"}>(before:Model,after:Model,diff:SchemaDiff,envelope:Envelope): (Envelope & MigrationImpactGroups)|MigrationImpactProjectionUnavailable {
+  if(!Array.isArray(before.entities)||!Array.isArray(after.entities)||!Array.isArray(before.relationships)||!Array.isArray(after.relationships))
+    return unavailableProjection("capture_scope");
+  if([before,after].some(m=>m.entities.length>IMPACT_MAX_ENTITIES||m.relationships.length>IMPACT_MAX_RELATIONSHIPS))
+    return unavailableProjection("capture_limit");
+  if(!diff||!Array.isArray(diff.changes)||!Array.isArray(diff.renames))return unavailableProjection("invalid_diff");
+  if(diff.changes.length+diff.renames.length>MIGRATION_IMPACT_MAX_CHANGE_ROWS)return unavailableProjection("capture_limit");
+  const work=graphWork(before)+graphWork(after);
+  if(work>MAX_REVIEW_WORK)return unavailableProjection("capture_limit");
+  const groupLimit=Math.min(MIGRATION_IMPACT_MAX_GROUPS,Math.max(1,Math.floor(MAX_REVIEW_WORK/Math.max(1,work))));
+  const beforeIndex=index(before),afterIndex=index(after),groups=new Map<string,GroupInput>();
+  let skippedRows=0;
+  const mark=(name:string,kind:ReviewChangeKind,destructive:boolean)=>{
+    const group=groups.get(name)??{name,kinds:new Set<ReviewChangeKind>(),count:0,destructive:false,rename:false};
+    group.kinds.add(kind);group.count++;group.destructive||=destructive;group.rename||=kind==="rename_candidate";groups.set(name,group);
+  };
+  for(const change of diff.changes){
+    if(!change||!label(change.entity)||!knownKinds.has(change.kind)){skippedRows++;continue;}
+    mark(change.entity,change.kind as ReviewChangeKind,change.destructive===true);
+  }
+  const candidateTargets=new Set<string>();
+  for(const candidate of diff.renames){
+    if(!candidate||candidate.kind!=="rename_candidate"||!label(candidate.entity)){skippedRows++;continue;}
+    mark(candidate.entity,"rename_candidate",false);
+    if(label(candidate.to)&&candidate.to!==candidate.entity&&afterIndex.names.has(candidate.to))candidateTargets.add(candidate.to);
+  }
+  // Never treat a name nominated by an unverified rename as an independent
+  // added/changed identity in a group that already exists.
+  for(const name of candidateTargets){const group=groups.get(name);if(group){group.rename=true;group.kinds.add("rename_candidate");}}
+  const ordered=[...groups.values()].sort((a,b)=>Number(b.destructive)-Number(a.destructive)||cmp(a.name,b.name));
+  const result:Envelope & MigrationImpactGroups={...envelope,groups:[],totalGroups:ordered.length,omittedGroups:ordered.length,skippedRows};
+  for(const group of ordered.slice(0,groupLimit)){
+    // Change names must be exact captured names on at least one side. If an
+    // inconsistent diff names no captured object, don't echo the string.
+    if(!beforeIndex.names.has(group.name)&&!afterIndex.names.has(group.name)){result.skippedRows+=group.count;continue;}
+    const item=boundItem(projectGroup(group,before,after,beforeIndex,afterIndex));
+    result.groups.push(item);result.omittedGroups=ordered.length-result.groups.length;
+    if(size(result)>MAX_REVIEW_BYTES){result.groups.pop();result.omittedGroups=ordered.length-result.groups.length;break;}
+  }
+  return result;
+}
+
+/** For an offline, strictly validated metadata fixture. This does not prove
+ * that caller-supplied models are an authorized or real application capture. */
+export function projectMigrationImpact(before:Model,after:Model,diff:SchemaDiff):MigrationImpactProjection {
+  try { return projectGroups(before,after,diff,{status:"ready"}); }
+  catch { return unavailableProjection("review_failed"); }
+}
+
 /** Called only after both reads have already been independently authorized
  * by the existing Compare route. It validates their concrete capture linkage
  * again and returns fixed unavailable reasons without logging raw metadata. */
@@ -183,47 +240,10 @@ export function buildMigrationImpact(selection:MigrationImpactSelection,source:C
     if(a.scan.engine!==b.scan.engine)return unavailableMigrationImpact(selection,"different_engine");
     if(!supportedEngines.has(a.scan.engine))return unavailableMigrationImpact(selection,"unsupported_engine");
     const before=a.version.model,after=b.version.model;
-    if(!Array.isArray(before.entities)||!Array.isArray(after.entities)||!Array.isArray(before.relationships)||!Array.isArray(after.relationships))
-      return unavailableMigrationImpact(selection,"capture_scope");
-    if([before,after].some(m=>m.entities.length>IMPACT_MAX_ENTITIES||m.relationships.length>IMPACT_MAX_RELATIONSHIPS))
-      return unavailableMigrationImpact(selection,"capture_limit");
-    if(!diff||!Array.isArray(diff.changes)||!Array.isArray(diff.renames))return unavailableMigrationImpact(selection,"invalid_diff");
-    if(diff.changes.length+diff.renames.length>MIGRATION_IMPACT_MAX_CHANGE_ROWS)return unavailableMigrationImpact(selection,"capture_limit");
-    const work=graphWork(before)+graphWork(after);
-    if(work>MAX_REVIEW_WORK)return unavailableMigrationImpact(selection,"capture_limit");
-    const groupLimit=Math.min(MIGRATION_IMPACT_MAX_GROUPS,Math.max(1,Math.floor(MAX_REVIEW_WORK/Math.max(1,work))));
-    const beforeIndex=index(before),afterIndex=index(after),groups=new Map<string,GroupInput>();
-    let skippedRows=0;
-    const mark=(name:string,kind:ReviewChangeKind,destructive:boolean)=>{
-      const group=groups.get(name)??{name,kinds:new Set<ReviewChangeKind>(),count:0,destructive:false,rename:false};
-      group.kinds.add(kind);group.count++;group.destructive||=destructive;group.rename||=kind==="rename_candidate";groups.set(name,group);
-    };
-    for(const change of diff.changes){
-      if(!change||!label(change.entity)||!knownKinds.has(change.kind)){skippedRows++;continue;}
-      mark(change.entity,change.kind as ReviewChangeKind,change.destructive===true);
-    }
-    const candidateTargets=new Set<string>();
-    for(const candidate of diff.renames){
-      if(!candidate||candidate.kind!=="rename_candidate"||!label(candidate.entity)){skippedRows++;continue;}
-      mark(candidate.entity,"rename_candidate",false);
-      if(label(candidate.to)&&candidate.to!==candidate.entity&&afterIndex.names.has(candidate.to))candidateTargets.add(candidate.to);
-    }
-    // Never treat a name nominated by an unverified rename as an independent
-    // added/changed identity in a group that already exists.
-    for(const name of candidateTargets){const group=groups.get(name);if(group){group.rename=true;group.kinds.add("rename_candidate");}}
-    const ordered=[...groups.values()].sort((a,b)=>Number(b.destructive)-Number(a.destructive)||cmp(a.name,b.name));
     const scope:MigrationImpactScope={projectId:selection.projectId,storeId:a.scan.dataStoreId,
       store:label(a.store?.name)?a.store.name:null,engine:a.scan.engine,source:snapshot(a),target:snapshot(b)};
-    const result:Extract<MigrationImpactReview,{status:"ready"}>={status:"ready",selection:{...selection},scope,groups:[],totalGroups:ordered.length,omittedGroups:ordered.length,skippedRows};
-    for(const group of ordered.slice(0,groupLimit)){
-      // Change names must be exact captured names on at least one side. If an
-      // inconsistent diff names no captured object, don't echo the string.
-      if(!beforeIndex.names.has(group.name)&&!afterIndex.names.has(group.name)){result.skippedRows+=group.count;continue;}
-      const item=boundItem(projectGroup(group,before,after,beforeIndex,afterIndex));
-      result.groups.push(item);result.omittedGroups=ordered.length-result.groups.length;
-      if(size(result)>MAX_REVIEW_BYTES){result.groups.pop();result.omittedGroups=ordered.length-result.groups.length;break;}
-    }
-    return result;
+    const projection=projectGroups(before,after,diff,{status:"ready" as const,selection:{...selection},scope});
+    return projection.status==="ready"?projection:unavailableMigrationImpact(selection,projection.reason);
   }catch{
     return unavailableMigrationImpact(selection,"review_failed");
   }

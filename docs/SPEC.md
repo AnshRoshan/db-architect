@@ -30,7 +30,7 @@ Principles (non-negotiable):
 | 6 | Offline PostgreSQL EXPLAIN JSON diagnostics; broader workload evidence ingestion | In progress |
 | 7 | Background job queue & workers (async, cancellable, retried scans) | Next |
 | 8 | Redis key-model analysis | **Shipped** (key-model builder and rules unit-tested; the live SCAN path is type-checked only — no Redis server in the build sandbox) |
-| 9 | CI/CD drift detection & PR comments | Planned |
+| 9 | Portable schema review & CI/CD drift detection | In progress: offline PostgreSQL fixture CLI; trusted manifests, live drift alerts and PR integration planned. [Contract](OFFLINE_REVIEW.md) |
 | 10 | Data-quality profiling + verified provider references | Planned (provider explanations already supported, explicitly unverified) |
 
 ## 3. Architecture
