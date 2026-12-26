@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowRightLeft, Workflow, Compass, ListChecks, Bot, Cable, CheckCircle2, ChevronDown, Database, FileDiff, FileText, FolderKanban, GitCompareArrows, Gauge, History, LayoutDashboard, Loader2, LogOut, Menu, MessageSquare, Network, Plus, ScanSearch, Settings2, ShieldCheck, Sparkles, TableProperties, Wand2, X, XCircle } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import AuthScreen from "@/components/auth-screen";
@@ -9,6 +9,8 @@ import AnalysisView from "@/components/views/analysis-view";
 import AssistantView from "@/components/views/assistant-view";
 import AskDataView from "@/components/views/ask-data-view";
 import WorkloadView from "@/components/views/workload-view";
+import MigrationImpactView from "@/components/views/migration-impact-view";
+import { impactReviewMatchesSelection, type MigrationImpactReview } from "@/lib/migration-impact";
 import { selectedWorkloadSnapshot } from "@/lib/workload-plan";
 import RedesignView from "@/components/views/redesign-view";
 import HandoffView from "@/components/views/handoff-view";
@@ -245,7 +247,7 @@ export default function DBArchitect() {
           {view === "Ask Data" && <AskDataView key={`${projectId}:${scanId}:${askDetail?.version?.id ?? "pending"}`} model={askDetail?.version?.model ?? null} scope={askScope} onConnect={() => go("Connect")} />}
           {view === "Diagram" && <DiagramStudio model={model} stored={detail?.layout?.layout ?? null} scanId={scanId} onToast={notify} />}
           {view === "Analysis" && <AnalysisView findings={findings} scanId={scanId} canReview={project?.role === "architect" || project?.role === "admin" || project?.role === "owner"} onStatusChanged={() => loadDash(projectId)} onWorkload={()=>go("Workload Plans")} />}
-          {view === "Diff & Migrate" && <DiffMigrate projectId={projectId} scans={scans} currentScanId={scanId} setMsg={setMsg} />}
+          {view === "Diff & Migrate" && <DiffMigrate key={projectId} projectId={projectId} scans={scans} currentScanId={scanId} setMsg={setMsg} />}
           {view === "AI Handoff" && <HandoffView projectId={projectId} scanId={scanId} stores={dash?.stores ?? []} canWrite={project?.role !== "viewer"} initialBrief={handoffDraft.brief} initialTargetEngine={handoffDraft.targetEngine} onOpenScan={(sid, v) => { loadDash(projectId); go(v, sid); }} onChanged={() => loadDash(projectId)} notify={notify} />}
           {view === "Reports" && <ReportsView projectId={projectId} scanId={scanId} model={model} findingsCount={findings.length} onOpenDiagram={() => go("Diagram")} onOpenHandoff={() => go("AI Handoff")} />}
           {view === "AI Assistant" && <AssistantView scope={assistantScope} model={assistantScope ? askDetail?.version?.model ?? null : null} onOpenHandoff={() => go("AI Handoff")} />}
@@ -299,44 +301,97 @@ type DiffItem = { changes: { kind: string; entity: string; detail: string; destr
 function DiffMigrate({ projectId, scans, currentScanId, setMsg }: { projectId: string; scans: ScanRow[]; currentScanId: string; setMsg: (s: string) => void }) {
   const [src, setSrc] = useState(currentScanId);
   const [dst, setDst] = useState("");
+  const selectedVersions=useRef({src:currentScanId,dst:""});
   const [diff, setDiff] = useState<DiffItem | null>(null);
+  const [impactReview,setImpactReview]=useState<MigrationImpactReview|null>(null);
+  const request=useRef(0);
   const [mig, setMig] = useState<MigrationItem | null>(null);
   const [history, setHistory] = useState<MigrationItem[]>([]);
   const [busy, setBusy] = useState(false);
   const loadHistory = useCallback(async () => { if (!projectId) return; const r = await fetch(`/api/v1/migrations?projectId=${projectId}`).then((x) => x.json()).catch(() => ({ migrations: [] })); setHistory(r.migrations ?? []); }, [projectId]);
   useEffect(() => { loadHistory(); }, [loadHistory]);
-  useEffect(() => { if (currentScanId && !src) setSrc(currentScanId); }, [currentScanId, src]);
+  useEffect(()=>{
+    // A dashboard refresh may race an explicit selector choice. Read the
+    // current choice, not a previous render's state, before defaulting it.
+    const current=selectedVersions.current;
+    const available=(id:string)=>!!id&&scans.some(s=>s.id===id&&(!s.projectId||s.projectId===projectId));
+    const nextSource=available(current.src)?current.src:available(currentScanId)?currentScanId:"";
+    const nextTarget=available(current.dst)?current.dst:"";
+    if(nextSource!==current.src||nextTarget!==current.dst){
+      request.current++;selectedVersions.current={src:nextSource,dst:nextTarget};
+      setDiff(null);setImpactReview(null);setMig(null);setBusy(false);
+      setSrc(nextSource);setDst(nextTarget);
+    }
+  },[currentScanId,scans,projectId]);
+  // Capture comparisons are tied to the selection that initiated the request.
+  // Changing either selector or leaving the project invalidates pending
+  // responses. A generated/historical migration is not an impact review.
+  useEffect(()=>()=>{request.current++;},[]);
+  const selection={projectId,sourceScanId:src,targetScanId:dst};
+  const selectableScans=scans.filter(s=>!s.projectId||s.projectId===projectId);
+  const visibleImpact=validPair()&&impactReviewMatchesSelection(impactReview,selection,scans)?impactReview:null;
+  useEffect(()=>{
+    if(impactReview&&!impactReviewMatchesSelection(impactReview,{projectId,sourceScanId:src,targetScanId:dst},scans))setImpactReview(null);
+  },[impactReview,projectId,src,dst,scans]);
+  function changeSelection(side:"source"|"target",value:string){
+    request.current++;
+    if(side==="source"){selectedVersions.current.src=value;setSrc(value);}else{selectedVersions.current.dst=value;setDst(value);}
+    setDiff(null);setImpactReview(null);setMig(null);setBusy(false);
+  }
+  function validPair(){return !!projectId&&!!src&&!!dst&&src!==dst&&selectableScans.some(s=>s.id===src)&&selectableScans.some(s=>s.id===dst);}
   async function runDiff() {
-    if (!src || !dst || src === dst) { setMsg("Pick two different schema versions"); return; }
-    setBusy(true);
-    const r = await fetch("/api/v1/diffs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceScanId: src, targetScanId: dst }) }).then((x) => x.json());
-    setBusy(false);
-    if (r.diff) setDiff(r.diff); else setMsg(r.error ?? "Diff failed");
+    if (!validPair()) { setMsg("Pick two different schema versions in this project"); return; }
+    const seq=++request.current;
+    setBusy(true);setDiff(null);setImpactReview(null);
+    if(mig&&(mig.sourceScanId!==src||mig.targetScanId!==dst))setMig(null);
+    try{
+      const r=await fetch("/api/v1/diffs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(selection)}).then(x=>x.json());
+      if(request.current!==seq)return;
+      if(r.diff&&r.source?.id===src&&r.target?.id===dst){
+        setDiff(r.diff);
+        if(impactReviewMatchesSelection(r.impactReview,selection,scans))setImpactReview(r.impactReview);
+      }else setMsg(r.error??"Diff response did not match the selected versions");
+    }catch{if(request.current===seq)setMsg("Could not compare the selected versions");}
+    finally{if(request.current===seq)setBusy(false);}
   }
   async function gen() {
-    if (!src || !dst || src === dst) { setMsg("Pick two different schema versions first"); return; }
+    if (!validPair()) { setMsg("Pick two different schema versions first"); return; }
+    const seq=++request.current;
     setBusy(true);
-    const r = await fetch("/api/v1/migrations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId, sourceScanId: src, targetScanId: dst }) }).then((x) => x.json());
-    setBusy(false);
-    if (r.migration) { setMig(r.migration); setDiff(r.diff ?? diff); setHistory((h) => [r.migration, ...h]); setMsg(`Migration ${r.migration.id.slice(0, 8)} generated · hash ${r.migration.scriptHash}`); }
-    else setMsg(r.error ?? "Migration failed");
+    // Generation remains the existing editable proposal workflow. Do not
+    // present Compare evidence as validation of generated or edited scripts.
+    setImpactReview(null);
+    try{
+      const r=await fetch("/api/v1/migrations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(selection)}).then(x=>x.json());
+      if(request.current!==seq)return;
+      if(r.migration){setMig(r.migration);setDiff(r.diff??null);setHistory(h=>[r.migration,...h]);setMsg(`Migration ${r.migration.id.slice(0,8)} generated · hash ${r.migration.scriptHash}`);}
+      else setMsg(r.error??"Migration failed");
+    }catch{if(request.current===seq)setMsg("Could not generate migration");}
+    finally{if(request.current===seq)setBusy(false);}
   }
   async function saveEdited() {
     if (!mig) return;
+    const seq=++request.current;
     setBusy(true);
-    const r = await fetch("/api/v1/migrations", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ migrationId: mig.id, upScript: mig.upScript, downScript: mig.downScript }) }).then((x) => x.json());
-    setBusy(false);
-    if (r.migration) { setMig(r.migration); setHistory((h) => h.map((m) => m.id === r.migration.id ? r.migration : m)); setMsg(`Scripts saved and statically validated · ${r.migration.scriptHash}`); } else setMsg(r.error ?? "Could not save migration");
+    try{
+      const r=await fetch("/api/v1/migrations",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({migrationId:mig.id,upScript:mig.upScript,downScript:mig.downScript})}).then(x=>x.json());
+      if(request.current!==seq)return;
+      if(r.migration){setMig(r.migration);setHistory(h=>h.map(m=>m.id===r.migration.id?r.migration:m));setMsg(`Scripts saved and statically validated · ${r.migration.scriptHash}`);}
+      else setMsg(r.error??"Could not save migration");
+    }catch{if(request.current===seq)setMsg("Could not save migration");}
+    finally{if(request.current===seq)setBusy(false);}
   }
+  function openHistory(m:MigrationItem){request.current++;setBusy(false);setDiff(null);setImpactReview(null);setMig(m);}
   const sel = "mt-1.5 w-full rounded-xl border border-line bg-elevated px-3 py-2.5 text-sm outline-none focus:border-indigo-500";
   return <div className="grid gap-4 xl:grid-cols-[340px_1fr]">
     <div className="space-y-4">
-      <section className="surface p-5"><h3 className="text-sm font-bold">Compare schema versions</h3><p className="mt-1 text-xs text-ink-muted">Source is your current model; target is the proposed design.</p><label className="mt-4 block text-xs font-semibold text-ink-muted">Source<select value={src} onChange={(e) => setSrc(e.target.value)} className={sel}><option value="">Select source…</option>{scans.map((s) => <option key={s.id} value={s.id}>{s.engine} · {s.id.slice(0, 8)} · {s.status}</option>)}</select></label><label className="mt-3 block text-xs font-semibold text-ink-muted">Target<select value={dst} onChange={(e) => setDst(e.target.value)} className={sel}><option value="">Select target…</option>{scans.map((s) => <option key={s.id} value={s.id}>{s.engine} · {s.id.slice(0, 8)} · {s.status}</option>)}</select></label><div className="mt-4 grid grid-cols-2 gap-2"><button disabled={busy} onClick={runDiff} className="rounded-xl border border-line px-3 py-2.5 text-sm font-bold disabled:opacity-40">Compare</button><button disabled={busy} onClick={gen} className="rounded-xl bg-indigo-600 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-40">Generate</button></div>{diff && <div className="mt-4 flex gap-2 text-xs font-bold"><span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-emerald-700 dark:text-emerald-300">+{diff.added} added</span><span className="rounded-full bg-red-500/10 px-2.5 py-1 text-red-700 dark:text-red-300">−{diff.removed}</span><span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-amber-700 dark:text-amber-300">~{diff.modified}</span></div>}</section>
-      <section className="surface p-5"><h3 className="text-sm font-bold">Migration history</h3><div className="mt-3 space-y-2">{history.map((m) => <button key={m.id} onClick={() => setMig(m)} className={`w-full rounded-xl border p-3 text-left ${mig?.id === m.id ? "border-indigo-500/30 bg-indigo-500/10" : "border-line/60 bg-muted"}`}><div className="flex items-center gap-2"><code className="text-xs font-bold">{m.id.slice(0, 8)}</code><span className="text-[10px] uppercase text-ink-muted">{m.engine}</span><span className={`ml-auto h-2 w-2 rounded-full ${m.validation?.ok ? "bg-emerald-500" : "bg-amber-500"}`} /></div><div className="mt-1 font-mono text-[10px] text-ink-muted">{m.scriptHash} · {m.risks.length} risks</div></button>)}{history.length === 0 && <p className="text-xs text-ink-muted">Generated migrations will appear here.</p>}</div></section>
+      <section className="surface p-5"><h3 className="text-sm font-bold">Compare schema versions</h3><p className="mt-1 text-xs text-ink-muted">Source is your current model; target is the proposed design. Compare includes bounded captured dependency review for matching versions.</p><label className="mt-4 block text-xs font-semibold text-ink-muted">Source<select aria-label="Source" value={src} onChange={(e) => changeSelection("source",e.target.value)} className={sel}><option value="">Select source…</option>{selectableScans.map((s) => <option key={s.id} value={s.id}>{s.storeName??s.engine} · {s.label??s.id.slice(0,8)}{s.version!=null?` · v${s.version}`:""} · {s.status}</option>)}</select></label><label className="mt-3 block text-xs font-semibold text-ink-muted">Target<select aria-label="Target" value={dst} onChange={(e) => changeSelection("target",e.target.value)} className={sel}><option value="">Select target…</option>{selectableScans.map((s) => <option key={s.id} value={s.id}>{s.storeName??s.engine} · {s.label??s.id.slice(0,8)}{s.version!=null?` · v${s.version}`:""} · {s.status}</option>)}</select></label><div className="mt-4 grid grid-cols-2 gap-2"><button disabled={busy} onClick={runDiff} className="rounded-xl border border-line px-3 py-2.5 text-sm font-bold disabled:opacity-40">Compare</button><button disabled={busy} onClick={gen} className="rounded-xl bg-indigo-600 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-40">Generate</button></div>{diff && <div className="mt-4 flex gap-2 text-xs font-bold"><span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-emerald-700 dark:text-emerald-300">+{diff.added} added</span><span className="rounded-full bg-red-500/10 px-2.5 py-1 text-red-700 dark:text-red-300">−{diff.removed}</span><span className="rounded-full bg-amber-500/10 px-2.5 py-1 text-amber-700 dark:text-amber-300">~{diff.modified}</span></div>}</section>
+      <section className="surface p-5"><h3 className="text-sm font-bold">Migration history</h3><div className="mt-3 space-y-2">{history.map((m) => <button key={m.id} onClick={() => openHistory(m)} className={`w-full rounded-xl border p-3 text-left ${mig?.id === m.id ? "border-indigo-500/30 bg-indigo-500/10" : "border-line/60 bg-muted"}`}><div className="flex items-center gap-2"><code className="text-xs font-bold">{m.id.slice(0, 8)}</code><span className="text-[10px] uppercase text-ink-muted">{m.engine}</span><span className={`ml-auto h-2 w-2 rounded-full ${m.validation?.ok ? "bg-emerald-500" : "bg-amber-500"}`} /></div><div className="mt-1 font-mono text-[10px] text-ink-muted">{m.scriptHash} · {m.risks.length} risks</div></button>)}{history.length === 0 && <p className="text-xs text-ink-muted">Generated migrations will appear here.</p>}</div></section>
     </div>
     <section className="min-w-0 surface p-5">
       {!diff && !mig ? <EmptyState title="Nothing to compare yet" hint="Import two schema versions, select them on the left, then compare or generate a reviewed migration." /> : <>
         {diff && <div className="max-h-[360px] space-y-2 overflow-auto pr-1">{diff.renames.map((r, i) => <div key={i} className="rounded-xl border border-purple-500/30 bg-purple-500/10 p-3 text-xs text-purple-700 dark:text-purple-300"><b>Rename candidate:</b> {r.detail}</div>)}{diff.changes.map((c, i) => <div key={i} className={`rounded-xl border p-3 text-xs ${c.destructive ? "border-red-500/30 bg-red-500/10" : "border-line/60 bg-muted"}`}><span className={`mr-2 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${c.destructive ? "bg-red-600 text-white" : "bg-slate-700 text-white"}`}>{c.kind.replaceAll("_", " ")}</span><code>{c.detail}</code><div className="mt-1.5 text-[11px] text-ink-muted"><b className="capitalize">{c.risk} risk</b> · {c.riskReason}</div></div>)}{diff.changes.length === 0 && diff.renames.length === 0 && <p className="text-sm text-emerald-700 dark:text-emerald-300">Schemas are identical.</p>}</div>}
+        {visibleImpact?<MigrationImpactView key={`${projectId}:${src}:${dst}`} review={visibleImpact}/>:diff&&<p className="mt-4 rounded-xl border border-line bg-muted/30 p-3 text-xs leading-5 text-ink-muted">Use Compare to review captured dependencies separately from migration generation and static script validation.</p>}
         {mig && <div className="mt-5 border-t border-line/60 pt-5"><div className="flex flex-wrap items-center gap-2"><h4 className="text-sm font-bold">Migration <code className="text-xs text-ink-muted">{mig.id.slice(0, 8)}</code></h4><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${mig.validation?.ok ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/10 text-amber-700 dark:text-amber-300"}`}>{mig.validation?.ok ? "Static checks passed" : "Review validation"}</span><button disabled={busy} onClick={saveEdited} className="ml-auto rounded-lg bg-ink px-3 py-1.5 text-xs font-bold text-canvas disabled:opacity-40">Save & revalidate</button></div>{mig.risks.length > 0 && <details className="mt-3 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300"><summary className="cursor-pointer font-bold">{mig.risks.length} risk warnings</summary><ul className="mt-2 list-disc space-y-1 pl-4">{mig.risks.map((r, i) => <li key={i}>{r}</li>)}</ul></details>}<div className="mt-3 grid gap-1.5">{(mig.validation?.checks ?? []).map((c) => <div key={c} className="flex items-center gap-2 text-[11px] text-ink-muted"><span className={`h-1.5 w-1.5 rounded-full ${c.startsWith("ERROR") ? "bg-red-500" : "bg-emerald-500"}`} />{c}</div>)}</div><ScriptBlock title="UP migration" code={mig.upScript} name={`${mig.engine}-migration-up.${mig.engine === "mongodb" ? "js" : "sql"}`} onChange={(code) => setMig({ ...mig, upScript: code })} /><ScriptBlock title="DOWN / rollback" code={mig.downScript} name={`${mig.engine}-migration-down.${mig.engine === "mongodb" ? "js" : "sql"}`} onChange={(code) => setMig({ ...mig, downScript: code })} /><p className="mt-3 rounded-xl bg-amber-500/10 p-3 text-[11px] leading-5 text-amber-700 dark:text-amber-300"><b>Human approval required.</b> Scripts are editable proposals. Static validation does not execute SQL; run against a disposable staging copy and verify data preservation before production.</p></div>}
       </>}
     </section>
