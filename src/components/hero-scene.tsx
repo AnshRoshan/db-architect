@@ -1,7 +1,9 @@
 "use client";
 
+import { useMotionPreference } from "./use-motion-preference";
+
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ArrowRight, CheckCircle2, Sparkles, Workflow } from "lucide-react";
 import { engineGlyph, engineTint } from "@/components/engine-icon";
 
@@ -46,7 +48,7 @@ const TABS = ["Diagram", "Analysis", "Transform", "Architecture"] as const;
 const STEP_MS = 3400;
 
 export default function HeroScene() {
-  const reduce = useReducedMotion();
+  const reduce = useMotionPreference();
   const [phase, setPhase] = useState(0);
   const timer = useRef<number | null>(null);
   const start = useCallback(() => {
