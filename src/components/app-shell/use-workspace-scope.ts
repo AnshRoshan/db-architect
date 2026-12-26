@@ -101,6 +101,7 @@ export function useWorkspaceScope(userId: string | null) {
   const projectId = shown.selection.projectId;
   const projectGeneration = shown.projectGeneration, choiceGeneration = shown.choiceGeneration;
   const isCurrentProject = useCallback(() => !!userId && current.current.userId === userId && current.current.selection.projectId === projectId && current.current.projectGeneration === projectGeneration, [projectGeneration, projectId, userId]);
+  const isCurrentCapture = useCallback((key: string | null) => !!key && isCurrentProject() && keyFor(current.current) === key && current.current.detail.key === key && !!current.current.detail.data, [isCurrentProject]);
   const selectCapture = useCallback((choice: CaptureChoice) => {
     if (!isCurrentProject() || !projectId || current.current.choiceGeneration !== choiceGeneration) return false;
     const old = current.current;
@@ -140,5 +141,5 @@ export function useWorkspaceScope(userId: string | null) {
   else captureState = row.status === "partial" ? "partial" : "ready";
 
   return { projects, project, projectId, projectsPhase: shown.projects.phase, dashboardPhase: shown.dashboard.phase, dash, scans: dash?.recentScans ?? [], choice: shown.selection.choice, row, detail,
-    scanId: detail?.scan.id ?? "", captureState, captureKey: key, selectProject, selectCapture, addProject, reload, loadProjects, reset, isCurrentProject };
+    scanId: detail?.scan.id ?? "", captureState, captureKey: key, selectProject, selectCapture, addProject, reload, loadProjects, reset, isCurrentProject, isCurrentCapture };
 }

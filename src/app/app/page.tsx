@@ -31,10 +31,11 @@ import ArchitectureView from "@/components/views/architecture-view";
 import DashboardView from "@/components/views/dashboard-view";
 import { useWorkspaceScope } from "@/components/app-shell/use-workspace-scope";
 import type { ProjectItem } from "@/lib/workspace-scope";
+import { acknowledgeReview, chooseReviewTarget, findingEntityLinks, reviewProgress, reviewTarget, uniqueEntityById, uniqueFinding, type GuidedReview, type ReviewAction } from "@/lib/review-navigation";
 import RoadmapPanel from "@/components/roadmap-panel";
 import { engineLabel } from "@/lib/engines";
 import { selectedAskSnapshot } from "@/lib/ask-data";
-import { impactScopeKey, selectedImpactSnapshot } from "@/lib/dependency-impact";
+import { analyzeDependencyImpact, impactScopeKey, selectedImpactSnapshot } from "@/lib/dependency-impact";
 import type { CaptureSelection } from "@/lib/capture-manifest-contract";
 import { FIXTURE_ECOMMERCE_SQL, FIXTURE_SAAS_YAML, FIXTURE_MONGO_JSON, FIXTURE_MYSQL_SQL } from "@/lib/fixtures";
 
@@ -48,14 +49,19 @@ const SEV_COLOR: Record<string, string> = { critical: "bg-red-600", high: "bg-or
 
 /* ── authenticated application shell ───────────────────── */
 type Identity = { id: string; email: string; name: string };
+type EvidenceIntent = ({ kind: "finding"; id: string } | { kind: "entity"; id: string; tab: "fields" | "impact" }) & { scope: string; serial: number };
 
 export default function DBArchitect() {
   const [auth, setAuth] = useState<"loading" | "anonymous" | "ready" | "error">("loading");
   const [user, setUser] = useState<Identity | null>(null);
   const [view, setView] = useState<View>("Dashboard");
+  const [intent,setIntent]=useState<EvidenceIntent|null>(null);
+  const [review,setReview]=useState<GuidedReview|null>(null);
+  const sequence=useRef(0);
+  const cancelReview=useCallback(()=>{setReview(null);setIntent(null);},[]);
   // Deep links: /app#architecture opens that view, survives a refresh and can be shared.
   useEffect(() => {
-    const fromHash = () => { const match = NAV.find((n) => viewSlug(n) === window.location.hash.slice(1)); if (match) setView(match); };
+    const fromHash = () => { const match = NAV.find((n) => viewSlug(n) === window.location.hash.slice(1)); if (match) { setView(match); setIntent(null); } };
     fromHash();
     window.addEventListener("hashchange", fromHash);
     return () => window.removeEventListener("hashchange", fromHash);
@@ -67,7 +73,23 @@ export default function DBArchitect() {
   const [transformTarget, setTransformTarget] = useState<string | undefined>(undefined);
   const [handoffDraft, setHandoffDraft] = useState<{ brief?: string; targetEngine?: string }>({});
   const { projects, project, projectId, dash, scans, choice, row, detail, scanId, captureState, captureKey, projectsPhase, dashboardPhase,
-    selectProject, selectCapture, addProject, reload, loadProjects, reset: resetScope, isCurrentProject } = useWorkspaceScope(auth === "ready" ? user?.id ?? null : null);
+    selectProject, selectCapture, addProject, reload, loadProjects, reset: resetScope, isCurrentProject, isCurrentCapture } = useWorkspaceScope(auth === "ready" ? user?.id ?? null : null);
+  const model = detail?.version?.model ?? null;
+  const findings = useMemo(() => (detail?.findings ?? []).map(normFinding), [detail?.findings]);
+  const links = useMemo(()=>findingEntityLinks(model,findings),[model,findings]);
+  const activeFindings = useMemo(()=>findings.filter(f => f.status !== "dismissed" && f.status !== "fixed").sort((a,b)=>SEVERITY_ORDER.indexOf(a.severity as never)-SEVERITY_ORDER.indexOf(b.severity as never)),[findings]);
+  const nextTarget = useMemo(()=>chooseReviewTarget(model,activeFindings,links),[model,activeFindings,links]);
+  // Guide state exists only in memory for this exact verified capture. Any
+  // scope change or unavailable evidence invalidates the target and progress.
+  useEffect(()=>{
+    const unavailable = !captureKey || ["failed","missing","error"].includes(captureState);
+    setReview(old=>{
+      if(!old || unavailable || old.scope !== captureKey) return null;
+      const t=reviewTarget(findings,links,old.target.findingId);
+      return t?.entityId===old.target.entityId?old:null;
+    });
+    setIntent(old=>old && !unavailable && old.scope===captureKey?old:null);
+  },[captureKey,captureState,findings,links]);
   const [toast, setToast] = useState<{ text: string; kind: "success" | "error" } | null>(null);
 
   const notify = useCallback((text: string, kind: "success" | "error" = "success") => {
@@ -95,10 +117,10 @@ export default function DBArchitect() {
   }, []);
   useEffect(() => { if (auth === "loading") loadIdentity(); }, [auth, loadIdentity]);
   useEffect(() => {
-    const onUnauthorized = () => { resetScope(); clearToken(); setUser(null); setAuth("anonymous"); };
+    const onUnauthorized = () => { cancelReview(); resetScope(); clearToken(); setUser(null); setAuth("anonymous"); };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => { window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized); };
-  }, [resetScope]);
+  }, [resetScope,cancelReview]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen((v) => !v); }
@@ -109,25 +131,28 @@ export default function DBArchitect() {
   }, []);
 
   async function logout() {
-    resetScope();
+    cancelReview(); resetScope();
     await fetch("/api/v1/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) }).catch(() => undefined);
     clearToken();
     setUser(null); setAuth("anonymous");
   }
   function switchProject(id: string) {
-    if (selectProject(id) && id !== projectId) { setTransformTarget(undefined); setHandoffDraft({}); }
+    if (selectProject(id) && id !== projectId) { cancelReview(); setTransformTarget(undefined); setHandoffDraft({}); }
+  }
+  function changeCapture(nextChoice:string) {
+    if (!selectCapture(nextChoice)) return false;
+    if ((nextChoice || dash?.latestScanId) !== row?.id) cancelReview();
+    return true;
   }
   function go(next: View, sid?: string) {
-    if (!isCurrentProject() || (sid !== undefined && !selectCapture(sid))) return;
-    setView(next); window.history.replaceState(null, "", `#${viewSlug(next)}`); setMobileNav(false);
+    if (!isCurrentProject() || (sid !== undefined && !changeCapture(sid))) return;
+    setIntent(null); setView(next); window.history.replaceState(null, "", `#${viewSlug(next)}`); setMobileNav(false);
   }
 
   if (auth === "loading") return <div className="grid min-h-screen place-items-center bg-[#0b1120] text-white"><motion.div initial={{ opacity: 0, scale: .9 }} animate={{ opacity: 1, scale: 1 }} className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-500"><Database size={20} /></span><div><div className="text-sm font-semibold">DB Architect</div><div className="flex items-center gap-2 text-xs text-ink-muted"><Loader2 size={12} className="animate-spin" />Opening workspace…</div></div></motion.div></div>;
   if (auth === "error") return <div className="grid min-h-screen place-items-center bg-[#0b1120] px-6 text-center text-white"><div className="max-w-sm"><span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white/10"><Database size={22} /></span><h1 className="mt-4 text-lg font-semibold">Can&apos;t reach the workspace</h1><p className="mt-2 text-sm leading-6 text-slate-400">The server isn&apos;t answering right now (a cold start or a dropped connection). You are still signed in.</p><div className="mt-5 flex justify-center gap-2"><button onClick={() => setAuth("loading")} className="rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-bold hover:bg-indigo-400">Try again</button><button onClick={logout} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300">Sign out</button></div></div></div>;
   if (auth === "anonymous") return <AuthScreen onAuthenticated={(signedIn) => { if (signedIn) { if (signedIn.token) setToken(signedIn.token); setUser({ id: signedIn.id, email: signedIn.email, name: signedIn.name }); setAuth("ready"); } else { loadIdentity(); } }} />;
 
-  const model = (detail?.version?.model as ModelT) ?? null;
-  const findings = (detail?.findings ?? []).map(normFinding);
   // Scan details arrive asynchronously. The Ask Data planner may only see
   // the exact selected, authorized project/scan snapshot. A stale response
   // during a source switch must never become a query proposal.
@@ -162,7 +187,41 @@ export default function DBArchitect() {
       engine:"postgres",terminalStatus:detail.scan.status
     }:null;
   const explorerKey=impactScope?impactScopeKey(impactScope):JSON.stringify([projectId,scanId,askDetail?.version?.id??null]);
-  const activeFindings = findings.filter(f => f.status !== "dismissed" && f.status !== "fixed");
+  const currentTarget=review && review.scope===captureKey && detail ? reviewTarget(findings,links,review.target.findingId) : null;
+  const activeReview=review && currentTarget?.entityId===review.target.entityId ? review : null;
+  const exactIntent=intent?.scope===captureKey && detail ? intent : null;
+  function openFinding(id:string) {
+    if(!captureKey || !isCurrentCapture(captureKey) || !uniqueFinding(findings,id)) { notify("The requested exact finding is unavailable in this capture.","error");return; }
+    setIntent({scope:captureKey,kind:"finding",id,serial:++sequence.current});
+    setView("Analysis");window.history.replaceState(null,"","#analysis");setMobileNav(false);
+  }
+  function openEntity(findingId:string,tab:"fields"|"impact") {
+    const target=reviewTarget(findings,links,findingId);
+    if(!captureKey || !isCurrentCapture(captureKey) || !target || (tab==="impact"&&!impactScope)) { notify("Exact captured entity or dependency scope is unavailable.","error");return; }
+    setIntent({scope:captureKey,kind:"entity",id:target.entityId,tab,serial:++sequence.current});
+    setView("Explorer");window.history.replaceState(null,"","#explorer");setMobileNav(false);
+  }
+  function startReview(id:string) {
+    const target=reviewTarget(findings,links,id);
+    if(!captureKey || !isCurrentCapture(captureKey) || !target || !impactScope) { notify("Select an exact capture with available dependency evidence to start a guide.","error");return; }
+    const entity=uniqueEntityById(model,target.entityId);
+    if(!model || !entity || analyzeDependencyImpact(model,entity).status!=="ready"){notify("Dependency evidence is unavailable or exceeds the captured-analysis bounds; no review was started.","error");return;}
+    setReview({token:++sequence.current,scope:captureKey,target,findingRead:false,impactRead:false,artifactPrepared:false});
+    openFinding(id);
+  }
+  function resumeReview() {
+    if(!activeReview || !isCurrentCapture(activeReview.scope)) return;
+    if(!activeReview.findingRead) openFinding(activeReview.target.findingId);
+    else if(!activeReview.impactRead) openEntity(activeReview.target.findingId,"impact");
+    else if(!activeReview.artifactPrepared) go("Reports");
+  }
+  function advanceReview(step:ReviewAction["step"],targetId?:string) {
+    if(!activeReview || !isCurrentCapture(activeReview.scope)) return;
+    // An export started before dependency acknowledgement must not complete a
+    // later stage simply because the response arrived after navigation.
+    if((step==="impact"&&!activeReview.findingRead)||(step==="artifact"&&(!activeReview.findingRead||!activeReview.impactRead))) return;
+    setReview(old=>acknowledgeReview(old,{scope:activeReview.scope,token:activeReview.token,step,targetId}));
+  }
   const canWrite = !!project && !!dash && ["owner", "admin", "architect", "developer"].includes(project.role ?? "");
   const selectedKey = captureKey ?? `${projectId}:no-capture`;
   const scopeNotice = projectsPhase === "error" ? "Could not load your projects. Try refreshing the workspace." :
@@ -220,7 +279,7 @@ export default function DBArchitect() {
           choice={choice}
           selected={row}
           captureState={captureState}
-          onScanChange={selectCapture}
+          onScanChange={changeCapture}
           onMenu={() => setMobileNav(true)}
           onAddSchema={() => go("Connect")}
           onOpenPalette={() => setPaletteOpen(true)}
@@ -232,11 +291,12 @@ export default function DBArchitect() {
         <main className="mx-auto max-w-[1500px] p-4 sm:p-6">
           <div className="mb-5 flex items-end justify-between gap-4"><div><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-500">{project?.name ?? "Workspace"}</div><motion.h1 key={view} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3 }} className="mt-1 text-2xl font-bold tracking-tight text-ink">{view}</motion.h1><p className="mt-1 text-xs text-ink-muted">{viewSubtitle(view, model, detail?.version?.label ?? undefined)}</p></div>{(captureState === "loading" || projectsPhase === "loading" || dashboardPhase === "loading" || captureState === "refreshing") && <div role="status" className="flex shrink-0 items-center gap-2 text-xs text-ink-muted"><Loader2 size={14} className="animate-spin" />{captureState === "refreshing" ? "Refreshing…" : "Loading scope…"}</div>}</div>
           {scopeNotice && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs leading-5 text-ink"><span>{scopeNotice}</span>{(projectsPhase === "error" || dashboardPhase === "error" || captureState === "error" || captureState === "stale" || captureState === "missing") && <button className="rounded-lg border border-line bg-elevated px-3 py-1.5 font-semibold text-ink hover:bg-muted" onClick={projectsPhase === "error" ? loadProjects : reload}>Retry scope</button>}</div>}
+          {activeReview && <section aria-label="Guided review progress" className="mb-4 rounded-xl border border-indigo-500/25 bg-indigo-500/[.05] p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><div className="text-xs font-bold text-ink">Guided capture review · {reviewProgress(activeReview)}/3</div><p className="mt-1 break-words text-[11px] text-ink-muted">{activeReview.target.title} · <code>{activeReview.target.entityName}</code></p></div><div className="flex flex-wrap gap-2">{!activeReview.artifactPrepared && <button type="button" onClick={resumeReview} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-indigo-500">{!activeReview.findingRead?"Review finding":!activeReview.impactRead?"Review dependency evidence":"Prepare report"}</button>}<button type="button" onClick={cancelReview} className="rounded-lg border border-line bg-elevated px-3 py-2 text-xs font-semibold text-ink focus-visible:outline-2 focus-visible:outline-indigo-500">{activeReview.artifactPrepared?"Finish guide":"Cancel guide"}</button></div></div><div aria-label="Explicit review steps" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-muted"><span>{activeReview.findingRead?"✓":"1."} Finding evidence</span><span>{activeReview.impactRead?"✓":"2."} Dependency evidence</span><span>{activeReview.artifactPrepared?"✓":"3."} Report prepared</span></div><p className="mt-1 text-[11px] text-ink-muted">Local progress for this capture only; no automatic triage or database changes.</p></section>}
           <AnimatePresence mode="wait"><ViewFade k={view}>
-          {view === "Dashboard" && <DashboardView key={projectId} dash={dash} scans={scans} findings={findings} model={model} selected={detail && row ? { ...row, stats: detail.scan.stats ?? row.stats } : null} captureState={captureState} dashboardPhase={dashboardPhase} go={go} projectId={projectId} reload={reload} setMsg={setMsg} canWrite={canWrite} />}
+          {view === "Dashboard" && <DashboardView key={projectId} dash={dash} scans={scans} findings={findings} model={model} selected={detail && row ? { ...row, stats: detail.scan.stats ?? row.stats } : null} captureState={captureState} dashboardPhase={dashboardPhase} go={go} projectId={projectId} reload={reload} setMsg={setMsg} canWrite={canWrite} onOpenFinding={openFinding} guideTarget={activeReview?.target??nextTarget} canGuide={!!impactScope} guidedReview={activeReview} demoAccount={user?.email==="demo@dbarchitect.local"} onStartReview={startReview} onResumeReview={resumeReview} />}
           {view === "Architecture" && <ArchitectureView key={projectId} projectId={projectId} canWrite={canWrite} canAdmin={project?.role === "owner" || project?.role === "admin"} onOpenScan={(sid, v) => go(v, sid)} onConnect={() => go("Connect")} onChanged={reload} notify={notify} />}
           {view === "Connect" && (!canWrite ? <EmptyState title="Read-only workspace role" hint="Viewers can explore schemas, diagrams and reports. Ask an admin for developer access to import or scan." /> : <ConnectPanel key={projectId} canProvisionLive={(project?.role==="owner"||project?.role==="admin")&&user?.email!=="demo@dbarchitect.local"} projectId={projectId} stores={dash?.stores ?? []} onImported={(sid) => { reload(); go("Explorer", sid); }} setMsg={setMsg} />)}
-          {view === "Explorer" && <ExplorerView key={explorerKey} model={askDetail?.version?.model??null} findings={askDetail?findings:[]} impactScope={impactScope} captureManifest={askDetail?.captureManifest??null} captureSelection={captureReceiptSelection} onOpenDiagram={() => go("Diagram")} onOpenAnalysis={() => go("Analysis")} />}
+          {view === "Explorer" && <ExplorerView key={`${explorerKey}:${exactIntent?.kind==="entity"?exactIntent.serial:"default"}`} model={askDetail?.version?.model??null} findings={askDetail?findings:[]} impactScope={impactScope} captureManifest={askDetail?.captureManifest??null} captureSelection={captureReceiptSelection} onOpenDiagram={() => go("Diagram")} onOpenAnalysis={() => go("Analysis")} initialEntityId={exactIntent?.kind==="entity"?exactIntent.id:undefined} initialTab={exactIntent?.kind==="entity"?exactIntent.tab:undefined} onOpenFinding={openFinding} guideEntityId={activeReview?.findingRead?activeReview.target.entityId:undefined} impactAcknowledged={activeReview?.impactRead} onAcknowledgeImpact={id=>advanceReview("impact",id)} />}
           {view === "Redesign" && <RedesignView key={projectId} projectId={projectId} canWrite={canWrite} onOpenScan={(sid, v) => { reload(); go(v, sid); }} onOpenHandoff={(brief, targetEngine) => { setHandoffDraft({ brief, targetEngine }); go("AI Handoff"); }} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} onChanged={reload} notify={notify} />}
           {view === "Transform" && <TransformStudio key={selectedKey} scanId={scanId} projectId={projectId} canWrite={canWrite} model={model} initialTarget={transformTarget} onOpenScan={(sid) => { reload(); go("Diagram", sid); }} notify={notify} />}
           {view === "Advisor" && <AdvisorPanel key={selectedKey} model={model} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} />}
@@ -244,10 +304,10 @@ export default function DBArchitect() {
           {view === "Workload Plans" && <WorkloadView key={`${projectId}:${scanId}:${workloadScope?.storeId??"pending"}:${workloadScope?.versionId??"pending"}`} model={workloadDetail?.version?.model??null} scope={workloadScope} onConnect={()=>go("Connect")} onAnalysis={()=>go("Analysis")} />}
           {view === "Ask Data" && <AskDataView key={`${projectId}:${scanId}:${askDetail?.version?.id ?? "pending"}`} model={askDetail?.version?.model ?? null} scope={askScope} onConnect={() => go("Connect")} />}
           {view === "Diagram" && <DiagramStudio key={selectedKey} model={model} stored={detail?.layout?.layout ?? null} scanId={scanId} onToast={notify} />}
-          {view === "Analysis" && <AnalysisView key={selectedKey} findings={findings} scanId={scanId} canReview={project?.role === "architect" || project?.role === "admin" || project?.role === "owner"} onStatusChanged={reload} onWorkload={()=>go("Workload Plans")} />}
+          {view === "Analysis" && <AnalysisView key={`${selectedKey}:${exactIntent?.kind==="finding"?exactIntent.serial:"default"}`} findings={findings} scanId={scanId} canReview={project?.role === "architect" || project?.role === "admin" || project?.role === "owner"} onStatusChanged={reload} onWorkload={()=>go("Workload Plans")} initialFindingId={exactIntent?.kind==="finding"?exactIntent.id:undefined} entityLinks={links} canInspectImpact={!!impactScope} onOpenEntity={openEntity} guideFindingId={activeReview?.target.findingId} findingAcknowledged={activeReview?.findingRead} onAcknowledgeFinding={id=>advanceReview("finding",id)} />}
           {view === "Diff & Migrate" && <DiffMigrate key={projectId} projectId={projectId} scans={scans} currentScanId={scanId} setMsg={setMsg} />}
           {view === "AI Handoff" && <HandoffView key={selectedKey} projectId={projectId} scanId={scanId} stores={dash?.stores ?? []} canWrite={canWrite} initialBrief={handoffDraft.brief} initialTargetEngine={handoffDraft.targetEngine} onOpenScan={(sid, v) => { reload(); go(v, sid); }} onChanged={reload} notify={notify} />}
-          {view === "Reports" && <ReportsView key={selectedKey} projectId={projectId} scanId={scanId} model={model} findingsCount={findings.length} onOpenDiagram={() => go("Diagram")} onOpenHandoff={() => go("AI Handoff")} />}
+          {view === "Reports" && <ReportsView key={selectedKey} projectId={projectId} scanId={scanId} model={model} findingsCount={findings.length} onOpenDiagram={() => go("Diagram")} onOpenHandoff={() => go("AI Handoff")} onReportPrepared={id=>{if(id===scanId)advanceReview("artifact");}} />}
           {view === "AI Assistant" && <AssistantView key={selectedKey} scope={assistantScope} model={assistantScope ? askDetail?.version?.model ?? null : null} onOpenHandoff={() => go("AI Handoff")} />}
           {view === "History" && <HistoryView key={projectId} projectId={projectId} scans={scans} currentScanId={scanId} onOpen={(id) => go("Explorer", id)} reload={reload} />}
           {view === "Settings" && <WorkspaceSettings key={projectId} projectId={projectId} user={user} onToast={notify} />}
@@ -257,7 +317,7 @@ export default function DBArchitect() {
       </div>
       <AnimatePresence>{toast && <motion.div key={toast.text} role="status" initial={{ opacity: 0, y: 24, scale: .96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} transition={{ type: "spring", stiffness: 380, damping: 30 }} className={`glass fixed bottom-5 right-5 z-[80] flex max-w-md items-start gap-3 rounded-2xl border p-4 text-sm shadow-2xl ${toast.kind === "error" ? "border-red-300/60 text-red-700 dark:text-red-300" : "border-emerald-300/60 text-emerald-700 dark:text-emerald-300"}`}>{toast.kind === "error" ? <XCircle size={19} className="mt-0.5 shrink-0" /> : <CheckCircle2 size={19} className="mt-0.5 shrink-0" />}<span className="text-ink">{toast.text}</span><button onClick={() => setToast(null)} className="ml-2 text-ink-muted"><X size={15} /></button></motion.div>}</AnimatePresence>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} />
-      <AnimatePresence>{projectDialog && <ProjectDialog onClose={() => setProjectDialog(false)} onCreated={(p) => { setProjectDialog(false); if (addProject(p)) { setTransformTarget(undefined); setHandoffDraft({}); notify(`Project “${p.name}” created`); } }} onError={(e) => notify(e, "error")} />}</AnimatePresence>
+      <AnimatePresence>{projectDialog && <ProjectDialog onClose={() => setProjectDialog(false)} onCreated={(p) => { setProjectDialog(false); if (addProject(p)) { cancelReview(); setTransformTarget(undefined); setHandoffDraft({}); notify(`Project “${p.name}” created`); } }} onError={(e) => notify(e, "error")} />}</AnimatePresence>
     </div>
   );
 }

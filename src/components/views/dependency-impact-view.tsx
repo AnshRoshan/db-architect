@@ -63,7 +63,7 @@ function PathDetail({ path, root, direction }: { path: ImpactPath; root: ImpactE
   </div>;
 }
 
-export default function DependencyImpactView({ model, scope, entity }: { model: ImpactModel; scope: ImpactScope | null; entity: ImpactEntity }) {
+export default function DependencyImpactView({ model, scope, entity, onAcknowledge, acknowledged }: { model: ImpactModel; scope: ImpactScope | null; entity: ImpactEntity; onAcknowledge?: ()=>void; acknowledged?: boolean }) {
   const report=useMemo(()=>scope?analyzeDependencyImpact(model,entity):null,[model,scope,entity]);
   const [direction,setDirection]=useState<ImpactDirection>("dependents");
   const [selected,setSelected]=useState("");
@@ -137,6 +137,7 @@ export default function DependencyImpactView({ model, scope, entity }: { model: 
       {report.boundaries.length>0&&<div className="mt-3"><h5 className="mb-2 text-xs font-bold text-ink">Refused mappings touching inspected entities</h5><ul aria-label="Nearby refused links" className="space-y-1.5">{report.boundaries.map((b,i)=><li key={i} className="rounded-lg border border-line bg-elevated p-2.5 text-[11px] text-ink-muted"><p>{reasons[b.code]}</p><p className="mt-1 break-all font-mono text-ink">{b.from?.name??"Unresolved endpoint"} → {b.to?.name??"Unresolved endpoint"}</p></li>)}</ul>{report.boundaries.length<report.boundaryTotal&&<p className="mt-1 text-[11px] text-ink-muted">Showing {report.boundaries.length} of {report.boundaryTotal} nearby omissions.</p>}</div>}
       <p className="mt-3 text-[11px] leading-5 text-ink-muted">The canonical relationship list can omit multiple declarations between the same entity pair. Unselected schemas, malformed/ambiguous endpoints, application queries, views, jobs, CDC and other stores can hide real dependencies. No execution, migration plan, cascade prediction, row values, or observed data/column lineage is produced.</p>
     </div>
+    {onAcknowledge && <div className="rounded-xl border border-indigo-400/30 bg-indigo-500/5 p-3"><p className="text-xs leading-5 text-ink-muted">After reviewing these captured paths and boundaries, acknowledge the evidence for this guide only. This does not mark a finding fixed or certify the change.</p><button type="button" disabled={acknowledged} onClick={onAcknowledge} className="mt-3 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-60">{acknowledged ? "Dependency evidence acknowledged" : "Acknowledge dependency evidence"}</button></div>}
     <div className="text-[11px] text-ink-muted">Use the existing Diff & Migrate workflow for reviewable schema changes; this view is only supporting dependency evidence.</div>
   </section>;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeftRight, ArrowRight, Box, GitBranch, Braces, Eye, FolderTree, Puzzle, Timer, ChevronRight, Database, FileText, KeyRound, Link2, ListTree, Network, ScanSearch, Sparkles, Table2 } from "lucide-react";
 import { Card, Chip, EmptyState, EngineChip, SearchInput, Segmented, SeverityChip, TypeLabel, sev } from "@/components/ui";
@@ -10,20 +10,27 @@ import DependencyImpactView from "./dependency-impact-view";
 import type { ImpactScope } from "@/lib/dependency-impact";
 import type { CaptureManifest, CaptureSelection } from "@/lib/capture-manifest-contract";
 import CaptureReceiptView from "./capture-receipt-view";
+import { findingEntityLinks, uniqueEntityById, uniqueEntityByName } from "@/lib/review-navigation";
 
 type Tab = "fields" | "indexes" | "constraints" | "relationships" | "impact" | "findings";
 
-export default function ExplorerView({ model, findings, impactScope = null, captureManifest = null, captureSelection = null, onOpenDiagram, onOpenAnalysis }: { model: ModelT | null; findings: Finding[]; impactScope?: ImpactScope | null; captureManifest?: CaptureManifest | null; captureSelection?: CaptureSelection | null; onOpenDiagram: () => void; onOpenAnalysis: () => void }) {
+export default function ExplorerView({ model, findings, impactScope = null, captureManifest = null, captureSelection = null, onOpenDiagram, onOpenAnalysis, initialEntityId, initialTab, onOpenFinding, guideEntityId, impactAcknowledged, onAcknowledgeImpact }: {
+  model: ModelT | null; findings: Finding[]; impactScope?: ImpactScope | null; captureManifest?: CaptureManifest | null; captureSelection?: CaptureSelection | null; onOpenDiagram: () => void; onOpenAnalysis: () => void;
+  initialEntityId?: string; initialTab?: "fields" | "impact"; onOpenFinding?: (findingId: string) => void;
+  guideEntityId?: string; impactAcknowledged?: boolean; onAcknowledgeImpact?: (entityId: string) => void;
+}) {
   const [q, setQ] = useState("");
   const [ns, setNs] = useState("all");
   const [kind, setKind] = useState("all");
-  const [selected, setSelected] = useState<string>("");
+  const [selected, setSelected] = useState<string>(initialEntityId ?? "");
+  const [linkNotice,setLinkNotice]=useState("");
   // Keep the impact lens open while moving between entities of this capture.
-  const [keepImpact,setKeepImpact]=useState(false);
+  const [keepImpact,setKeepImpact]=useState(initialTab === "impact");
 
   const findingsByEntity = useMemo(() => {
     const m = new Map<string, Finding[]>();
-    for (const f of findings) for (const e of model?.entities ?? []) if (f.object === e.name || f.object.startsWith(`${e.name}.`) || f.object.split(/[ ,→]+/).includes(e.shortName)) m.set(e.name, [...(m.get(e.name) ?? []), f]);
+    const links = findingEntityLinks(model, findings);
+    for (const f of findings) { const link = links.get(f.id); if (link?.status === "exact") m.set(link.entityId, [...(m.get(link.entityId) ?? []), f]); }
     return m;
   }, [findings, model]);
 
@@ -41,11 +48,22 @@ export default function ExplorerView({ model, findings, impactScope = null, capt
       .sort((a, b) => (model?.namespaces.indexOf(a.namespace) ?? 0) - (model?.namespaces.indexOf(b.namespace) ?? 0));
   }, [model, q, ns, kind]);
 
-  useEffect(() => { if (entities.length && !entities.some((e) => e.name === selected)) setSelected(entities[0].name); }, [entities, selected]);
+  const idCounts = useMemo(() => { const counts = new Map<string, number>(); for (const e of model?.entities ?? []) counts.set(e.id,(counts.get(e.id)??0)+1); return counts; }, [model]);
+  const requestedUnavailable = !!initialEntityId && selected === initialEntityId && idCounts.get(initialEntityId) !== 1;
+  useEffect(() => {
+    // An invalid exact-link request must not silently land on the first table.
+    if (requestedUnavailable) return;
+    if (entities.length && !entities.some(e => e.id === selected && idCounts.get(e.id) === 1)) setSelected(entities.find(e => idCounts.get(e.id) === 1)?.id ?? "");
+  }, [entities, selected, idCounts, requestedUnavailable]);
+  function selectName(name: string) {
+    const target=uniqueEntityByName(model,name);
+    if (!target) { setLinkNotice("Referenced capture entity is missing or ambiguous; selection unchanged."); return; }
+    setLinkNotice(""); setQ(""); setNs("all"); setKind("all"); setSelected(target.id);
+  }
 
   if (!model) return <EmptyState icon={Database} title="No schema selected" hint="Import a schema or run a live scan from Connect, then pick a version in the top bar." />;
 
-  const current = model.entities.find((e) => e.name === selected) ?? null;
+  const current = uniqueEntityById(model,selected);
   const kinds = [...new Set(model.entities.map((e) => e.kind))];
   const nsWord = namespaceLabel(model.engine, true);
   const grouped = model.namespaces.length > 1 && ns === "all";
@@ -65,9 +83,10 @@ export default function ExplorerView({ model, findings, impactScope = null, capt
 
       <CaptureReceiptView manifest={captureManifest} selection={captureSelection} />
 
+      {(requestedUnavailable || linkNotice) && <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-ink">{requestedUnavailable ? "The requested exact captured entity is unavailable; choose an entity manually." : linkNotice}</p>}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
         {/* entity list */}
-        <Card padded={false} className="flex max-h-[calc(100vh-15rem)] min-h-[420px] flex-col overflow-hidden">
+        <Card padded={false} className="flex max-h-[280px] min-h-0 flex-col overflow-hidden xl:max-h-[calc(100vh-15rem)] xl:min-h-[420px]">
           <div className="space-y-2.5 border-b border-line p-3">
             <SearchInput value={q} onChange={setQ} placeholder="Search tables and fields…" />
             <div className="flex gap-2">
@@ -78,14 +97,15 @@ export default function ExplorerView({ model, findings, impactScope = null, capt
           </div>
           <div className="scroll-thin flex-1 overflow-y-auto p-2">
             {entities.map((e, idx) => {
-              const f = findingsByEntity.get(e.name) ?? [];
+              const f = findingsByEntity.get(e.id) ?? [];
               const worst = f.length ? f.reduce((a, b) => (["critical", "high", "medium", "low", "info"].indexOf(a.severity) <= ["critical", "high", "medium", "low", "info"].indexOf(b.severity) ? a : b)).severity : null;
-              const active = current?.name === e.name;
+              const active = current?.id === e.id;
+              const ambiguous = idCounts.get(e.id) !== 1;
               return (
-                <Fragment key={e.id}>{grouped && (idx === 0 || entities[idx - 1].namespace !== e.namespace) && <div className="sticky top-0 z-10 -mx-2 mb-1 flex items-center gap-2 border-b border-line/60 bg-elevated/95 px-4 py-1.5 backdrop-blur"><FolderTree size={12} className="text-indigo-500" /><code className="font-mono text-[11px] font-bold text-ink">{e.namespace}</code><span className="ml-auto text-[10px] tabular-nums text-ink-muted">{nsCounts.get(e.namespace)}</span></div>}<button onClick={() => setSelected(e.name)} aria-current={active} className={`group relative mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${active ? "bg-indigo-500/10 ring-1 ring-inset ring-indigo-400/40" : "hover:bg-muted"}`}>
+                <Fragment key={ambiguous ? `${e.id}:${idx}` : e.id}>{grouped && (idx === 0 || entities[idx - 1].namespace !== e.namespace) && <div className="sticky top-0 z-10 -mx-2 mb-1 flex items-center gap-2 border-b border-line/60 bg-elevated/95 px-4 py-1.5 backdrop-blur"><FolderTree size={12} className="text-indigo-500" /><code className="font-mono text-[11px] font-bold text-ink">{e.namespace}</code><span className="ml-auto text-[10px] tabular-nums text-ink-muted">{nsCounts.get(e.namespace)}</span></div>}<button onClick={() => { setLinkNotice(""); setSelected(e.id); }} disabled={ambiguous} aria-current={active} title={ambiguous ? "Ambiguous captured entity ID" : e.name} className={`group relative mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${active ? "bg-indigo-500/10 ring-1 ring-inset ring-indigo-400/40" : "hover:bg-muted"}`}>
                   <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${e.kind === "collection" ? "bg-violet-500/12 text-violet-600 dark:text-violet-300" : "bg-sky-500/12 text-sky-600 dark:text-sky-300"}`}><KindIcon kind={e.kind} size={15} /></div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5"><span className="truncate font-mono text-[13px] font-semibold text-ink">{e.shortName}</span>{worst && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${sev(worst).dot}`} title={`${f.length} finding(s)`} />}</div>
+                    <div className="flex items-center gap-1.5"><span className="truncate font-mono text-[13px] font-semibold text-ink">{e.shortName}{ambiguous ? " · ambiguous" : ""}</span>{worst && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${sev(worst).dot}`} title={`${f.length} finding(s)`} />}</div>
                     <div className="mt-0.5 truncate text-[11px] text-ink-muted">{e.fields.length} fields · {e.indexes.length} idx · {degree.get(e.name) ?? 0} links{e.rowEstimate ? ` · ~${Intl.NumberFormat("en", { notation: "compact" }).format(e.rowEstimate)} rows` : ""}</div>
                   </div>
                   <ChevronRight size={14} className={`shrink-0 transition ${active ? "text-indigo-500" : "text-ink-muted/40 group-hover:text-ink-muted"}`} />
@@ -98,7 +118,7 @@ export default function ExplorerView({ model, findings, impactScope = null, capt
 
         {/* entity detail */}
         <AnimatePresence mode="wait">
-          {current ? <motion.div key={current.name} className="min-w-0" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}><EntityDetail e={current} model={model} findings={findingsByEntity.get(current.name) ?? []} onSelect={setSelected} impactScope={impactScope} initialTab={keepImpact?"impact":"fields"} onTab={tab=>setKeepImpact(tab==="impact")} /></motion.div> : <EmptyState title="Select an entity" hint="Pick a table or collection on the left." />}
+          {current ? <motion.div key={current.id} className="min-w-0" initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: .2 }}><EntityDetail e={current} model={model} findings={findingsByEntity.get(current.id) ?? []} onSelect={selectName} impactScope={impactScope} initialTab={keepImpact?"impact":"fields"} onTab={tab=>setKeepImpact(tab==="impact")} focusTarget={initialEntityId===current.id} onOpenFinding={onOpenFinding} onAcknowledgeImpact={guideEntityId===current.id ? onAcknowledgeImpact : undefined} impactAcknowledged={impactAcknowledged} /></motion.div> : <EmptyState title="Select an entity" hint="Pick a table or collection on the left." />}
         </AnimatePresence>
       </div>
 
@@ -170,8 +190,13 @@ function FieldRow({ f, fks, depth = 0 }: { f: FieldT; fks: Set<string>; depth?: 
   );
 }
 
-function EntityDetail({ e, model, findings, onSelect, impactScope, initialTab, onTab }: { e: EntityT; model: ModelT; findings: Finding[]; onSelect: (name: string) => void; impactScope: ImpactScope|null; initialTab: Tab; onTab:(tab:Tab)=>void }) {
+function EntityDetail({ e, model, findings, onSelect, impactScope, initialTab, onTab, focusTarget, onOpenFinding, onAcknowledgeImpact, impactAcknowledged }: {
+  e: EntityT; model: ModelT; findings: Finding[]; onSelect: (name: string) => void; impactScope: ImpactScope|null; initialTab: Tab; onTab:(tab:Tab)=>void;
+  focusTarget?: boolean; onOpenFinding?: (id:string)=>void; onAcknowledgeImpact?: (id:string)=>void; impactAcknowledged?: boolean;
+}) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const heading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{if(focusTarget){heading.current?.focus({preventScroll:true});heading.current?.scrollIntoView?.({block:"nearest"});}},[focusTarget]);
   const fks = new Set(e.constraints.filter((c) => c.kind === "foreign_key").flatMap((c) => c.columns));
   const rels = model.relationships.filter((r) => r.fromEntity === e.name || r.toEntity === e.name);
   const pk = e.constraints.find((c) => c.kind === "primary_key")?.columns ?? e.fields.filter((f) => f.isPrimaryKey).map((f) => f.name);
@@ -180,7 +205,7 @@ function EntityDetail({ e, model, findings, onSelect, impactScope, initialTab, o
       <div className="border-b border-line bg-gradient-to-br from-indigo-500/[.06] to-transparent p-5">
         <div className="flex flex-wrap items-start gap-3">
           <div className={`grid h-11 w-11 place-items-center rounded-xl ${e.kind === "collection" ? "bg-violet-500/15 text-violet-600 dark:text-violet-300" : "bg-sky-500/15 text-sky-600 dark:text-sky-300"}`}><KindIcon kind={e.kind} size={20} /></div>
-          <div className="min-w-0 flex-1"><div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">{e.namespace} · {e.kind.replace("_", " ")}</div><h2 className="mt-0.5 break-all font-mono text-xl font-bold text-ink">{e.shortName}</h2>{e.comment && <p className="mt-1 text-sm text-ink-muted">{e.comment}</p>}</div>
+          <div className="min-w-0 flex-1"><div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">{e.namespace} · {e.kind.replace("_", " ")}</div><h2 ref={heading} tabIndex={-1} className="scroll-mt-36 mt-0.5 break-all font-mono text-xl font-bold text-ink focus-visible:outline-2 focus-visible:outline-indigo-500">{e.shortName}</h2>{e.comment && <p className="mt-1 text-sm text-ink-muted">{e.comment}</p>}</div>
           <div className="flex flex-wrap gap-1.5">{pk.length ? <Chip className="bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300"><KeyRound size={10} />PK ({pk.join(", ")})</Chip> : <Chip className="bg-red-500/12 text-red-700 ring-red-500/25 dark:text-red-300">No primary key</Chip>}{e.rowEstimate ? <Chip className="bg-muted text-ink ring-line">~{e.rowEstimate.toLocaleString()} {e.kind === "keyspace" ? "keys" : "rows"}</Chip> : null}{e.kind === "keyspace" && <KeyspaceChips e={e} />}</div>
         </div>
         <div className="mt-4 overflow-x-auto">
@@ -204,8 +229,8 @@ function EntityDetail({ e, model, findings, onSelect, impactScope, initialTab, o
         {tab === "indexes" && <div className="grid gap-2 p-4 md:grid-cols-2">{e.indexes.map((ix) => <div key={ix.name} className="rounded-xl border border-line bg-muted/40 p-3.5"><div className="flex items-center gap-2"><Box size={14} className="text-ink-muted" /><span className="truncate font-mono text-[13px] font-semibold text-ink">{ix.name}</span><span className="ml-auto flex gap-1">{ix.unique && <Chip className="bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300">unique</Chip>}{ix.partial && <Chip className="bg-violet-500/12 text-violet-700 ring-violet-500/25 dark:text-violet-300">partial</Chip>}<Chip className="bg-muted text-ink-muted ring-line">{ix.method ?? "btree"}</Chip></span></div><div className="mt-2 flex flex-wrap gap-1">{ix.columns.map((c, i) => <span key={c + i} className="flex items-center gap-1 rounded-md bg-elevated px-2 py-0.5 font-mono text-[11px] text-ink ring-1 ring-line"><span className="text-ink-muted">{i + 1}</span>{c}</span>)}</div>{ix.predicate && <div className="mt-2 font-mono text-[11px] text-ink-muted">WHERE {ix.predicate.replace(/^WHERE\s+/i, "")}</div>}</div>)}{!e.indexes.length && <p className="col-span-2 py-10 text-center text-sm text-ink-muted">No indexes on this entity.</p>}</div>}
         {tab === "constraints" && <div className="space-y-2 p-4">{e.constraints.map((c) => <div key={c.name} className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-muted/40 p-3.5"><Chip className={c.kind === "primary_key" ? "bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300" : c.kind === "foreign_key" ? "bg-indigo-500/12 text-indigo-700 ring-indigo-500/25 dark:text-indigo-300" : c.kind === "unique" ? "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300" : "bg-muted text-ink ring-line"}>{c.kind.replace("_", " ")}</Chip><span className="font-mono text-[13px] font-semibold text-ink">{c.name}</span><span className="font-mono text-[12px] text-ink-muted">({c.columns.join(", ")})</span>{c.referencedEntity && <><ArrowRight size={13} className="text-ink-muted" /><button onClick={() => onSelect(c.referencedEntity!)} className="font-mono text-[12px] font-semibold text-indigo-600 hover:underline dark:text-indigo-300">{c.referencedEntity}({(c.referencedColumns ?? []).join(", ")})</button></>}{c.onDelete && <Chip className="bg-muted text-ink-muted ring-line">on delete {c.onDelete.toLowerCase()}</Chip>}{c.definition && <code className="w-full font-mono text-[11px] text-ink-muted">{c.definition}</code>}</div>)}{!e.constraints.length && <p className="py-10 text-center text-sm text-ink-muted">No constraints declared.</p>}</div>}
         {tab === "relationships" && <div className="space-y-2 p-4">{rels.map((r) => { const outgoing = r.fromEntity === e.name; const other = outgoing ? r.toEntity : r.fromEntity; return <button key={r.id} onClick={() => onSelect(other)} className="group flex w-full flex-wrap items-center gap-2 rounded-xl border border-line bg-muted/40 p-3.5 text-left transition hover:border-indigo-400/50"><Chip className={outgoing ? "bg-indigo-500/12 text-indigo-700 ring-indigo-500/25 dark:text-indigo-300" : "bg-sky-500/12 text-sky-700 ring-sky-500/25 dark:text-sky-300"}>{outgoing ? "references" : "referenced by"}</Chip><span className="font-mono text-[13px] font-semibold text-ink">{other}</span><span className="font-mono text-[11px] text-ink-muted">{r.fromColumns.join(", ")} → {r.toColumns.join(", ")}</span><span className="ml-auto flex items-center gap-1.5"><Chip className="bg-muted text-ink-muted ring-line">{r.cardinality}</Chip><Chip className={r.provenance === "explicit" ? "bg-emerald-500/12 text-emerald-700 ring-emerald-500/25 dark:text-emerald-300" : "bg-violet-500/12 text-violet-700 ring-violet-500/25 dark:text-violet-300"}>{r.provenance === "explicit" ? "declared" : r.provenance === "user_confirmed" ? "user-confirmed" : `inferred ${Math.round((r.confidence ?? .5) * 100)}%`}</Chip><ChevronRight size={14} className="text-ink-muted/50 group-hover:text-indigo-500" /></span></button>; })}{!rels.length && <p className="py-10 text-center text-sm text-ink-muted">No relationships touch this entity.</p>}</div>}
-        {tab === "impact" && <DependencyImpactView model={model} scope={impactScope} entity={e} />}
-        {tab === "findings" && <div className="space-y-2 p-4">{findings.map((f) => <div key={f.id} className="rounded-xl border border-line bg-muted/40 p-3.5"><div className="flex flex-wrap items-center gap-2"><SeverityChip severity={f.severity} /><span className="text-[13px] font-semibold text-ink">{f.title}</span><code className="ml-auto text-[10px] text-ink-muted">{f.ruleId}</code></div><p className="mt-1.5 text-xs leading-5 text-ink-muted">{f.recommendation}</p></div>)}{!findings.length && <p className="py-10 text-center text-sm text-ink-muted">No findings on this entity.</p>}</div>}
+        {tab === "impact" && <DependencyImpactView model={model} scope={impactScope} entity={e} onAcknowledge={onAcknowledgeImpact ? ()=>onAcknowledgeImpact(e.id) : undefined} acknowledged={impactAcknowledged} />}
+        {tab === "findings" && <div className="space-y-2 p-4">{findings.map((f) => <div key={f.id} className="rounded-xl border border-line bg-muted/40 p-3.5"><div className="flex flex-wrap items-center gap-2"><SeverityChip severity={f.severity} /><span className="text-[13px] font-semibold text-ink">{f.title}</span><code className="ml-auto text-[10px] text-ink-muted">{f.ruleId}</code></div><p className="mt-1.5 text-xs leading-5 text-ink-muted">{f.recommendation}</p>{onOpenFinding && <button onClick={()=>onOpenFinding(f.id)} className="mt-2 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-300">Review exact finding <ArrowRight size={13} className="inline"/></button>}</div>)}{!findings.length && <p className="py-10 text-center text-sm text-ink-muted">No uniquely linked findings on this entity.</p>}</div>}
       </div>
     </Card>
   );

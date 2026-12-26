@@ -7,7 +7,7 @@ import { Card, CardHeader, Chip, EmptyState, EngineChip, SearchInput, StatusChip
 import type { ModelT, ScanRow } from "./types";
 
 // ── Reports (uses authenticated fetch + Blob so exports work even in cookie-less iframes) ──
-export function ReportsView({ projectId, scanId, model, findingsCount, onOpenDiagram, onOpenHandoff }: { projectId?: string; scanId: string; model: ModelT | null; findingsCount: number; onOpenDiagram: () => void; onOpenHandoff?: () => void }) {
+export function ReportsView({ projectId, scanId, model, findingsCount, onOpenDiagram, onOpenHandoff, onReportPrepared }: { projectId?: string; scanId: string; model: ModelT | null; findingsCount: number; onOpenDiagram: () => void; onOpenHandoff?: () => void; onReportPrepared?: (scanId:string)=>void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   if (!scanId || !model) return <EmptyState icon={FileText} title="No schema selected" hint="Pick a schema version to export reports and documentation." />;
@@ -28,6 +28,9 @@ export function ReportsView({ projectId, scanId, model, findingsCount, onOpenDia
         a.click();
       }
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      // Existing explicit selected-capture exports only. A successful request
+      // prepared report bytes; it is not proof that the user saved/opened them.
+      if (blob.size > 0 && (key === "html" && blob.type.startsWith("text/html") || key === "md" && blob.type.startsWith("text/markdown") || key === "json" && blob.type.startsWith("application/json"))) onReportPrepared?.(scanId);
     } catch {
       setErr("Could not download the report. Try again.");
     } finally {
