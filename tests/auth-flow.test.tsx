@@ -12,7 +12,7 @@ const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), 
 
 const USER = { id: "u1", email: "ada@example.com", name: "Ada" };
 const PROJECT = { id: "p1", orgId: "o1", name: "Commerce", role: "owner", organizationName: "Ada Labs" };
-const SCAN = { id: "s1", engine: "postgres", source: "upload", status: "completed", progress: 100, stats: { entities: 2, findings: 1 } };
+const SCAN = { id: "s1", projectId: "p1", dataStoreId: null, storeEngine: null, versionId: "v1", version: 1, engine: "postgres", source: "upload", status: "completed", progress: 100, stats: { entities: 2, findings: 1 } };
 const MODEL = { database: "shop", engine: "postgres", namespaces: ["public"], entities: [{ id: "e1", name: "public.users", shortName: "users", namespace: "public", kind: "table", fields: [{ name: "id", type: "uuid", nullable: false, isPrimaryKey: true }], indexes: [], constraints: [] }], relationships: [], warnings: [], sourceMetadata: { limitations: [] } };
 
 /** Mock server with controllable behaviours per test. */
@@ -48,8 +48,8 @@ function mockServer(options: {
       };
     }
     if (url.includes("/api/v1/scans?")) return () => res({ scans: [SCAN] });
-    if (url.includes("/api/v1/dashboard")) return () => res({ project: PROJECT, stats: { scans: 1, findings: 1, entities: 2, bySeverity: { low: 1 }, designScore: 88 }, recentScans: [SCAN], latestScanId: "s1", latestVersion: null });
-    if (/api\/v1\/scans\/s1\b/.test(url)) return () => res({ scan: SCAN, version: { model: MODEL, version: 1, label: "v1" }, findings: [], layout: { layout: { nodes: [], edges: [], width: 0, height: 0 }, svg: "" } });
+    if (url.includes("/api/v1/dashboard")) return () => res({ project: PROJECT, stats: { scans: 1, findings: 1, entities: 2, bySeverity: { low: 1 }, designScore: 88 }, recentScans: [SCAN], stores: [], latestScanId: "s1", latestVersion: null });
+    if (/api\/v1\/scans\/s1\b/.test(url)) return () => res({ scan: SCAN, version: { model: MODEL, id: "v1", scanId: "s1", projectId: "p1", engine: "postgres", version: 1, label: "v1" }, store: null, findings: [], layout: { layout: { nodes: [], edges: [], width: 0, height: 0 }, svg: "" } });
     if (url.includes("/api/v1/connections")) return () => res({ connections: [] });
     if (url.includes("/api/v1/organizations")) return () => res({ members: [], audit: [] });
     return () => res({}, 404);

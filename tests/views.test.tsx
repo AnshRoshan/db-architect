@@ -110,10 +110,10 @@ describe("Dashboard and Connect", () => {
   it("dashboard leads with the system of datastores", () => {
     mockFetch({});
     const go = vi.fn();
-    render(<Providers><DashboardView dash={{ stats: { stores: 2, engines: 2, flows: 1, findings: 3, designScore: 82, bySeverity: { medium: 3 } }, stores: [{ id: "a", name: "commerce-core", engine: "postgres", role: "primary", scanId: "s1", versions: 2, entities: 20, namespaces: 8, findings: 14, designScore: 61 }, { id: "b", name: "commerce-cache", engine: "redis", role: "cache", scanId: null, versions: 0, entities: 0, namespaces: 0, findings: 0, designScore: null }] }} scans={[{ id: "s1", engine: "postgres", source: "upload", status: "completed", progress: 100, label: "PostgreSQL core", storeName: "commerce-core", version: 2 }]} findings={[]} model={core() as unknown as ModelT} go={go} projectId="p1" reload={() => {}} setMsg={() => {}} canWrite /></Providers>);
-    expect(screen.getByText("Your system")).toBeTruthy();
+    render(<Providers><DashboardView dash={{ stats: { stores: 2, engines: 2, flows: 1, findings: 3, designScore: 82, bySeverity: { medium: 3 } }, stores: [{ id: "a", name: "commerce-core", engine: "postgres", role: "primary", scanId: "s1", versions: 2, entities: 20, namespaces: 8, findings: 14, designScore: 61 }, { id: "b", name: "commerce-cache", engine: "redis", role: "cache", scanId: null, versions: 0, entities: 0, namespaces: 0, findings: 0, designScore: null }] }} scans={[{ id: "s1", engine: "postgres", source: "upload", status: "completed", progress: 100, label: "PostgreSQL core", storeName: "commerce-core", version: 2 }]} findings={[]} model={core() as unknown as ModelT} selected={{ id:"s1",engine:"postgres",source:"upload",status:"completed",progress:100,version:2,storeName:"commerce-core",stats:{designScore:61} }} captureState="ready" dashboardPhase="ready" go={go} projectId="p1" reload={() => {}} setMsg={() => {}} canWrite /></Providers>);
+    expect(screen.getByText(/Your system · latest capture per datastore/)).toBeTruthy();
     expect(screen.getByText("System of record")).toBeTruthy();
-    expect(screen.getByText("No schema captured yet — add one")).toBeTruthy();
+    expect(screen.getByText("No verified capture available — add one")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Open architecture/ }));
     expect(go).toHaveBeenCalledWith("Architecture");
   });
