@@ -27,7 +27,7 @@ Principles (non-negotiable):
 | 3 | MySQL support | **Shipped** (live path unit-verified via fixtures; no MySQL server in the build sandbox) |
 | 4 | SQLite support (import/analysis/migrations/transform) | **Shipped** |
 | 5 | SQL Server support | Next |
-| 6 | Workload evidence ingestion (pg_stat_statements, slow logs, explain, Mongo profiler) | Next |
+| 6 | Offline PostgreSQL EXPLAIN JSON diagnostics; broader workload evidence ingestion | In progress |
 | 7 | Background job queue & workers (async, cancellable, retried scans) | Next |
 | 8 | Redis key-model analysis | **Shipped** (key-model builder and rules unit-tested; the live SCAN path is type-checked only — no Redis server in the build sandbox) |
 | 9 | CI/CD drift detection & PR comments | Planned |
@@ -165,7 +165,7 @@ Not yet covered: live MySQL/Mongo integration tests (need service containers), U
 ## 9. Known gaps (honest list)
 
 - Scans run synchronously in the request (queue/worker is priority #7).
-- No workload evidence ingestion yet — index advice is schema/heuristic evidence only.
+- Offline PostgreSQL EXPLAIN JSON diagnostics are available in Workload Plans; live workload collection, pg_stat_statements, slow logs and other engine imports are not implemented. Schema Analysis and index advice remain schema/heuristic evidence only.
 - AI assistant is deterministic (no LLM provider adapter yet).
 - No password reset email / SSO.
 - Data-quality profiling (type histograms, orphan counts on live data) is planned.
@@ -242,3 +242,8 @@ Keys are grouped into patterns (`session:{session_id}`); each pattern is an enti
 4. Use bounded execution: explicit result cap and byte limit, engine-specific statement and lock deadlines, cancellation, concurrency and per-tenant quotas, resource estimates and operator-configured restrictions. Review aggregate/input scan cost, not just result LIMIT; handle partial errors and negative tests.
 5. Keep row data ephemeral and minimized; mask sensitive fields, avoid unnecessary projection, disable persistence/export/provider sharing by default. Separate any future external model policy from execution; send minimum metadata only with opt-in. Audit query intent, principal, source/version, validation, duration/row count and outcome without storing row values or credentials. Enforce response and audit retention rules.
 6. Verify threat model, RBAC/SSRF regression, dialect and adversarial validation, bounded executor and source-drift isolation on synthetic service containers before any live opt-in. Only then consider optional quality profiling, saved analytical definitions, semantic metrics and lineage; preserve metadata-first behavior and never execute migrations or ETL automatically.
+
+
+## Workload Plans: offline PostgreSQL plan diagnostics
+
+Implemented browser-only import of a bounded, standard single-plan EXPLAIN JSON artifact, exact qualified-name binding to the selected captured PostgreSQL version, normalized operator tree, planner estimates, supplied actual rows/loops/time and conservative signals. The raw file is immediately discarded after parsing; query text, expressions, parameters, unknown identifiers and raw plans are not retained, logged, uploaded or sent to any provider. A separate fictional example is available without a source. The optional explicit local download contains only sanitized summary metrics, fixed labels and exact captured name matches. The artifact is unverified and cannot itself promote persisted schema findings to workload evidence. No EXPLAIN execution, live collection, index recommendation or production changes. See [Workload Plans scope and limits](WORKLOAD_PLANS.md).

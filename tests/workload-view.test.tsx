@@ -1,0 +1,75 @@
+import React from "react";
+import { afterEach,describe,expect,it,vi } from "vitest";
+import { act,cleanup,fireEvent,render,screen,within } from "@testing-library/react";
+import { parseSqlDdl } from "../src/lib/dsl";
+import WorkloadView from "../src/components/views/workload-view";
+import { PLAN_MAX_BYTES, type WorkloadScope } from "../src/lib/workload-plan";
+
+const model=parseSqlDdl("CREATE TABLE sales.orders(id integer PRIMARY KEY);","sample","postgres").model;
+const scope:WorkloadScope={projectId:"p1",storeId:"store1",scanId:"s1",versionId:"v1",project:"Example",store:"Core",label:"Captured schema",version:1,status:"completed"};
+const artifact='[{"Query Text":"PRIVATE_QUERY_MARKER","Plan":{"Node Type":"Seq Scan","Schema":"sales","Relation Name":"orders","Plan Rows":100,"Actual Rows":12500,"Actual Loops":2,"Filter":"PRIVATE_LITERAL_MARKER"},"Execution Time":40}]';
+const onConnect=()=>{};
+const stubFile=(content:string,size=content.length,name="PRIVATE_FILENAME.json")=>({name,size,text:vi.fn(async()=>content)});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();});
+describe("Workload Plans UI privacy and lifecycle",()=>{
+  it("synthetic example is independent, interactive, and never calls network",()=>{
+    const fetch=vi.fn();vi.stubGlobal("fetch",fetch);
+    render(<WorkloadView model={null} scope={null} onConnect={onConnect}/>);
+    expect((screen.getByRole("button",{name:"Import EXPLAIN JSON"}) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button",{name:"Try synthetic plan"}));
+    const report=screen.getByLabelText("Workload plan summary");
+    expect(report.textContent).toContain("Synthetic · fictional");
+    expect(report.textContent).toContain("Illustrative execution");
+    fireEvent.click(screen.getByRole("button",{name:/n3 Index Scan workshop.items/}));
+    expect(report.textContent).toContain("12,500");
+    expect(report.textContent).toContain("25,000");
+    fireEvent.change(screen.getByLabelText("Filter operators"),{target:{value:"scan"}});
+    expect(within(screen.getByLabelText("Plan operators")).queryByRole("button",{name:/n1 Nested Loop/})).toBeNull();
+    fireEvent.click(screen.getByRole("button",{name:"Clear plan"}));
+    expect(screen.queryByLabelText("Workload plan summary")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("local file import renders only sanitized evidence, not raw file name/text/literals, and does not fetch",async()=>{
+    const fetch=vi.fn();vi.stubGlobal("fetch",fetch);
+    render(<WorkloadView model={model} scope={scope} onConnect={onConnect}/>);
+    const file=stubFile(artifact);
+    fireEvent.change(screen.getByLabelText("Import PostgreSQL EXPLAIN JSON"),{target:{files:[file]}});
+    const report=await screen.findByLabelText("Workload plan summary");
+    expect(report.textContent).toContain("Imported · unverified");
+    expect(report.textContent).toContain("sales.orders");
+    expect(report.textContent).toContain("12,500");
+    expect(report.textContent).toContain("25,000");
+    const download=screen.getByRole("button",{name:"Download sanitized summary"});
+    expect(download.getAttribute("aria-describedby")).toBe("workload-export-note");
+    expect(document.getElementById("workload-export-note")?.textContent).toContain("selected project, store, scan and version IDs/labels, exact matched schema/table/index names");
+    expect(document.getElementById("workload-export-note")?.textContent).toContain("may be sensitive; review before sharing");
+    expect(document.body.textContent).not.toMatch(/PRIVATE_QUERY|PRIVATE_LITERAL|PRIVATE_FILENAME/);
+    expect(file.text).toHaveBeenCalledOnce();expect(fetch).not.toHaveBeenCalled();
+  });
+  it("validates size without reading oversized files and keeps errors generic",async()=>{
+    render(<WorkloadView model={model} scope={scope} onConnect={onConnect}/>);
+    const input=screen.getByLabelText("Import PostgreSQL EXPLAIN JSON");
+    const big=stubFile("PRIVATE_MARKER",PLAN_MAX_BYTES+1);
+    fireEvent.change(input,{target:{files:[big]}});
+    expect(screen.getByRole("alert").textContent).toContain("256 KiB");
+    expect(big.text).not.toHaveBeenCalled();
+    fireEvent.change(input,{target:{files:[stubFile("PRIVATE_INVALID_JSON")]}});
+    expect((await screen.findByRole("alert")).textContent).toContain("Invalid JSON");
+    expect(document.body.textContent).not.toContain("PRIVATE_INVALID_JSON");
+    expect(screen.queryByLabelText("Workload plan summary")).toBeNull();
+  });
+  it("rejects stale asynchronous reads and clears imported report on changed store or version",async()=>{
+    const {rerender}=render(<WorkloadView model={model} scope={scope} onConnect={onConnect}/>);
+    let resolve!:(s:string)=>void;
+    const file={size:artifact.length,text:vi.fn(()=>new Promise<string>(r=>{resolve=r;}))};
+    fireEvent.change(screen.getByLabelText("Import PostgreSQL EXPLAIN JSON"),{target:{files:[file]}});
+    const next={...scope,storeId:"store2",versionId:"v2",store:"Other",version:2};
+    rerender(<WorkloadView model={model} scope={next} onConnect={onConnect}/>);
+    await act(async()=>{resolve(artifact);});
+    expect(screen.queryByLabelText("Workload plan summary")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Import PostgreSQL EXPLAIN JSON"),{target:{files:[stubFile(artifact)]}});
+    await screen.findByLabelText("Workload plan summary");
+    rerender(<WorkloadView model={null} scope={null} onConnect={onConnect}/>);
+    expect(screen.queryByLabelText("Workload plan summary")).toBeNull();
+  });
+});
