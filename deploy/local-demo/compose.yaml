@@ -1,0 +1,69 @@
+services:
+  metadata:
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: db_architect
+      POSTGRES_PASSWORD: "${DEMO_DB_ADMIN_PASSWORD:?Run demo.sh up to initialize local demo secrets}"
+      DEMO_DB_APP_PASSWORD: "${DEMO_DB_APP_PASSWORD:?Run demo.sh up to initialize local demo secrets}"
+    volumes:
+      - metadata_data:/var/lib/postgresql/data
+      - ./metadata-init.sh:/docker-entrypoint-initdb.d/010-app-role.sh:ro
+    # No published metadata database port. Check the initialized app role over
+    # TCP, not the temporary Unix-socket initdb process or pg_isready alone.
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$DEMO_DB_APP_PASSWORD\" psql -h 127.0.0.1 -U dbarchitect -d db_architect -Atqc 'select 1' | grep -qx 1"]
+      interval: 5s
+      timeout: 5s
+      start_period: 25s
+      retries: 20
+    networks: [demo]
+
+  app:
+    build:
+      context: ../..
+      dockerfile: deploy/local-demo/App.Dockerfile
+    init: true
+    environment:
+      DATABASE_URL: "postgresql://dbarchitect:${DEMO_DB_APP_PASSWORD:?Run demo.sh up to initialize local demo secrets}@metadata:5432/db_architect"
+      DB_ARCHITECT_SECRET: "${DEMO_SEAL_KEY:?Run demo.sh up to initialize local demo secrets}"
+      DB_ARCHITECT_HOST_ALLOWLIST: ""
+      DB_ARCHITECT_ASK_DATA_LIVE: "false"
+      DB_ARCHITECT_ASK_DATA_TARGET: ""
+      DB_ARCHITECT_ASK_DATA_REVIEW_SECRET: ""
+      ANTHROPIC_API_KEY: ""
+      OPENAI_API_KEY: ""
+      NEXT_TELEMETRY_DISABLED: "1"
+    depends_on:
+      metadata:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${DEMO_PORT:?Run demo.sh up to initialize the demo port}:3000"
+    networks: [demo]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch("http://127.0.0.1:3000/api/health",{signal:AbortSignal.timeout(5000),redirect:"error"}).then(async r=>{
+          if(!r.ok)throw Error("health HTTP status");
+          const h=await r.json();if(h.ok!==true||h.schemaReady!==true||h.tables!==5)throw Error("schema not ready");process.exit(0);
+          }).catch(()=>process.exit(1))
+      interval: 5s
+      timeout: 8s
+      start_period: 30s
+      retries: 30
+
+volumes:
+  metadata_data:
+
+networks:
+  demo:
+    # Internal bridge isolates ordinary external networking. It is not an
+    # application-level connector disable or a host firewall. Do not attach
+    # a second/external network; use synthetic metadata only.
+    internal: true
