@@ -1,7 +1,9 @@
 "use client";
 
+import { useMotionPreference } from "./use-motion-preference";
+
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { motion, useInView, useMotionValue, useReducedMotion, useSpring, useTransform, type Variants } from "framer-motion";
+import { motion, useInView, useMotionValue, useSpring, useTransform, type Variants } from "framer-motion";
 
 export const fadeUp: Variants = { hidden: { opacity: 0, y: 24 }, show: { opacity: 1, y: 0, transition: { duration: .6, ease: [.2, .8, .2, 1] } } };
 export const fade: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: .5 } } };
@@ -28,7 +30,7 @@ export function RevealItem({ children, className = "", as = "div" }: { children:
 export function CountUp({ to, duration = 1.4, suffix = "", prefix = "", className = "", decimals = 0 }: { to: number; duration?: number; suffix?: string; prefix?: string; className?: string; decimals?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, margin: "-40px" });
-  const reduce = useReducedMotion();
+  const reduce = useMotionPreference();
   const [v, setV] = useState(0);
   useEffect(() => {
     if (!inView) return;
@@ -43,7 +45,7 @@ export function CountUp({ to, duration = 1.4, suffix = "", prefix = "", classNam
 
 /** Subtle 3D tilt that follows the pointer. */
 export function Tilt({ children, className = "", max = 8 }: { children: ReactNode; className?: string; max?: number }) {
-  const reduce = useReducedMotion();
+  const reduce = useMotionPreference();
   const x = useMotionValue(0), y = useMotionValue(0);
   const rx = useSpring(useTransform(y, [-.5, .5], [max, -max]), { stiffness: 180, damping: 18 });
   const ry = useSpring(useTransform(x, [-.5, .5], [-max, max]), { stiffness: 180, damping: 18 });
@@ -55,7 +57,7 @@ export function Tilt({ children, className = "", max = 8 }: { children: ReactNod
 
 /** Typewriter cycling through phrases. */
 export function Typewriter({ phrases, className = "", speed = 46, pause = 1500 }: { phrases: string[]; className?: string; speed?: number; pause?: number }) {
-  const reduce = useReducedMotion();
+  const reduce = useMotionPreference();
   const [i, setI] = useState(0); const [text, setText] = useState(reduce ? phrases[0] : ""); const [del, setDel] = useState(false);
   useEffect(() => {
     if (reduce) return;
@@ -71,7 +73,7 @@ export function Typewriter({ phrases, className = "", speed = 46, pause = 1500 }
 
 /** Magnetic hover for primary buttons. */
 export function Magnetic({ children, className = "", strength = 14 }: { children: ReactNode; className?: string; strength?: number }) {
-  const reduce = useReducedMotion();
+  const reduce = useMotionPreference();
   const x = useMotionValue(0), y = useMotionValue(0);
   const sx = useSpring(x, { stiffness: 260, damping: 18 }), sy = useSpring(y, { stiffness: 260, damping: 18 });
   if (reduce) return <span className={className}>{children}</span>;

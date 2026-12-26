@@ -1,8 +1,10 @@
 "use client";
 
+import { useMotionPreference } from "./use-motion-preference";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring } from "framer-motion";
+import { AnimatePresence, motion, useScroll, useSpring } from "framer-motion";
 import { ArrowRight, Database, EyeOff, FolderTree, KeyRound, LockKeyhole, Menu, Sparkles, Workflow, X } from "lucide-react";
 import DemoButton from "@/components/demo-button";
 import ThemeToggle from "@/components/theme-toggle";
@@ -42,7 +44,7 @@ export function LandingNav() {
 const rise = { hidden: { opacity: 0, y: 28 }, show: { opacity: 1, y: 0, transition: { duration: .7, ease: [.2, .8, .2, 1] as [number, number, number, number] } } };
 
 export function Hero() {
-  const reduce = useReducedMotion();
+  const reduce = useMotionPreference();
   return (
     <section className="relative -mt-16 overflow-hidden bg-[#070b14] dark:bg-canvas pt-16 text-white">
       <div className="pointer-events-none absolute inset-0 overflow-hidden dark:hidden">
@@ -250,7 +252,7 @@ const ROWS = [["100", "1", "shipped"], ["101", "1", "pending"], ["102", "2", "sh
 const ITEMS = [["100", "SKU-1000", "2"], ["100", "SKU-1001", "1"], ["101", "SKU-1003", "4"], ["102", "SKU-1000", "1"]];
 export function TransformShowcase() {
   const [idx, setIdx] = useState(0);
-  const reduce = useReducedMotion();
+  const reduce = useMotionPreference();
   useEffect(() => { if (reduce) return; const t = window.setInterval(() => setIdx((i) => (i + 1) % ROWS.length), 2600); return () => window.clearInterval(t); }, [reduce]);
   const order = ROWS[idx]; const items = ITEMS.filter((it) => it[0] === order[0]);
   return (
