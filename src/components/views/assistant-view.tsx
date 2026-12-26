@@ -6,9 +6,17 @@ import { ArrowRight, ArrowUp, Bot, Check, Copy, Gauge, Loader2, Network, RotateC
 import Markdown from "@/components/markdown";
 import { Card, Chip, EmptyState, Segmented } from "@/components/ui";
 import type { ModelT } from "./types";
+import type { AIEvidenceStatus } from "@/lib/ai";
 
 type Mode = "architect" | "optimizer" | "operations";
-type Msg = { q: string; a: string; cites: string[]; mode: string; engine: string };
+type Evidence = AIEvidenceStatus | "unverified" | "unavailable";
+type Msg = { q: string; a: string; cites: string[]; mode: string; engine: string; evidence: Evidence; providerFallback: boolean };
+type AssistantScope = { projectId: string; scanId: string; versionId: string };
+type AssistantProps = { scope: AssistantScope | null; model: ModelT | null; onOpenHandoff?: () => void };
+const PROVIDER_WARNING = "Provider explanation — unverified. The app has not validated the claims or references in this answer.";
+const UNKNOWN_WARNING = "Unverified response — no trustworthy evidence label was returned.";
+const isUnverified = (evidence: Evidence) => evidence === "provider-unverified" || evidence === "unverified";
+const evidenceWarning = (evidence: Evidence) => evidence === "provider-unverified" ? PROVIDER_WARNING : UNKNOWN_WARNING;
 
 const MODES: Record<Mode, { label: string; icon: typeof Network; blurb: string; prompts: string[] }> = {
   architect: { label: "Architecture", icon: Network, blurb: "Topology, hubs, integrity rules and normalization trade-offs.", prompts: ["Perform an architectural & bottleneck audit", "Which entities are the primary join/delete hubs?", "Evaluate normalization vs document embedding for this schema"] },
@@ -16,33 +24,74 @@ const MODES: Record<Mode, { label: string; icon: typeof Network; blurb: string; 
   operations: { label: "Operations", icon: Wrench, blurb: "Online DDL, lock budgets, partitioning and rollback.", prompts: ["Generate a zero-downtime online migration strategy", "Design a partitioning and sharding roadmap for 100M+ rows", "Identify high-risk failure modes & lock contention"] },
 };
 
-export default function AssistantView({ scanId, model, onOpenHandoff }: { scanId: string; model: ModelT | null; onOpenHandoff?: () => void }) {
+export default function AssistantView({ scope, model, onOpenHandoff }: AssistantProps) {
+  if (!scope || !model) return <EmptyState icon={Bot} title="The assistant needs a schema" hint="Select an analyzed schema version to review its captured metadata and findings." />;
+  // A new authorized capture gets a fresh conversation; in-flight responses
+  // from another selection cannot reappear after the scope changes.
+  return <AssistantConversation key={JSON.stringify([scope.projectId, scope.scanId, scope.versionId])} scope={scope} model={model} onOpenHandoff={onOpenHandoff} />;
+}
+
+function AssistantConversation({ scope, model, onOpenHandoff }: { scope: AssistantScope; model: ModelT; onOpenHandoff?: () => void }) {
   const [mode, setMode] = useState<Mode>("architect");
   const [q, setQ] = useState("");
   const [log, setLog] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
-  const [provider, setProvider] = useState("built-in");
+  const [provider, setProvider] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const pendingRef = useRef<AbortController | null>(null);
 
-  useEffect(() => { fetch("/api/v1/ai").then((r) => r.json()).then((d) => setProvider(d.provider ?? "built-in")).catch(() => undefined); }, []);
-  useEffect(() => { setLog([]); }, [scanId]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/v1/ai", { signal: controller.signal }).then(async (r) => {
+      const data = await r.json();
+      if (!controller.signal.aborted && r.ok && typeof data.provider === "string") setProvider(data.provider);
+    }).catch(() => undefined);
+    return () => { controller.abort(); pendingRef.current?.abort(); };
+  }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [log, busy]);
+
+  function resetConversation() {
+    pendingRef.current?.abort();
+    pendingRef.current = null;
+    setBusy(false);
+    setLog([]);
+  }
 
   async function ask(text?: string) {
     const question = (text ?? q).trim();
-    if (!question || !scanId || busy) return;
+    if (!question || pendingRef.current) return;
+    const controller = new AbortController();
+    pendingRef.current = controller;
     setBusy(true); setQ("");
+    const appendUnavailable = (answer: string) => setLog((l) => [...l, { q: question, a: answer, cites: [], mode: MODES[mode].label, engine: "—", evidence: "unavailable", providerFallback: false }]);
     try {
-      const r = await fetch("/api/v1/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scanId, question, modelType: mode }) }).then((x) => x.json());
-      setLog((l) => [...l, { q: question, a: r.answer ?? r.error ?? "No answer returned.", cites: r.citations ?? [], mode: r.model?.name ?? MODES[mode].label, engine: r.model?.engine ?? "built-in" }]);
+      const response = await fetch("/api/v1/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scope, question, modelType: mode }), signal: controller.signal });
+      const r = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok || typeof r.answer !== "string") {
+        appendUnavailable(typeof r.error === "string" ? r.error : "No answer returned.");
+      } else if (r.scope?.projectId !== scope.projectId || r.scope?.scanId !== scope.scanId || r.scope?.versionId !== scope.versionId) {
+        appendUnavailable("This response did not match the selected capture. Please try again.");
+      } else {
+        const ruleGrounded = r.evidenceStatus === "rule-grounded" && r.grounded === true && r.model?.engine === "built-in";
+        const evidence: Evidence = ruleGrounded ? "rule-grounded" : r.evidenceStatus === "provider-unverified" && r.grounded === false ? "provider-unverified" : "unverified";
+        // An absent/older or contradictory evidence label cannot promote
+        // model-reported references into application citations.
+        const cites = ruleGrounded && Array.isArray(r.citations) ? r.citations.filter((c: unknown): c is string => typeof c === "string") : [];
+        setLog((l) => [...l, { q: question, a: r.answer, cites, mode: typeof r.model?.name === "string" ? r.model.name : MODES[mode].label, engine: typeof r.model?.engine === "string" ? r.model.engine : "—", evidence, providerFallback: ruleGrounded && r.providerFallback === true }]);
+      }
     } catch {
-      setLog((l) => [...l, { q: question, a: "The assistant could not be reached. Try again in a moment.", cites: [], mode: MODES[mode].label, engine: "—" }]);
-    } finally { setBusy(false); inputRef.current?.focus(); }
+      if (!controller.signal.aborted) appendUnavailable("The assistant could not be reached. Try again in a moment.");
+    } finally {
+      if (pendingRef.current === controller) {
+        pendingRef.current = null;
+        if (!controller.signal.aborted) { setBusy(false); inputRef.current?.focus(); }
+      }
+    }
   }
 
-  if (!scanId || !model) return <EmptyState icon={Bot} title="The assistant needs a schema" hint="Select an analyzed schema version — every answer is grounded in its model and findings." />;
   const M = MODES[mode];
 
   return (
@@ -59,9 +108,9 @@ export default function AssistantView({ scanId, model, onOpenHandoff }: { scanId
           </div>
         </Card>
         <Card>
-          <div className="flex items-center gap-2 text-xs font-semibold text-ink"><ShieldCheck size={14} className="text-emerald-500" />Grounded answers</div>
-          <p className="mt-1.5 text-[11px] leading-5 text-ink-muted">Answers use only this schema&apos;s model and findings — no invented tables, columns or statistics, and no row data leaves the workspace.</p>
-          <div className="mt-3 flex items-center gap-2 text-[11px] text-ink-muted">Engine: <Chip className="bg-muted text-ink ring-line">{provider === "built-in" ? "Built-in, rule-grounded" : provider}</Chip></div>
+          <div className="flex items-center gap-2 text-xs font-semibold text-ink"><ShieldCheck size={14} className="text-ink-muted" />Answer evidence</div>
+          <p className="mt-1.5 text-[11px] leading-5 text-ink-muted">Built-in answers use captured metadata and rule findings. Project architecture context may summarize other captures. If configured, a provider receives your question and metadata, and its generated explanations are unverified. The assistant does not retrieve source rows.</p>
+          <div className="mt-3 flex items-center gap-2 text-[11px] text-ink-muted">Configured engine: <Chip className="bg-muted text-ink ring-line">{provider === "built-in" ? "Built-in rules" : provider ?? "Unknown"}</Chip></div>
         </Card>
         {onOpenHandoff && (
           <Card className="bg-gradient-to-br from-indigo-500/10 to-violet-500/5">
@@ -75,7 +124,7 @@ export default function AssistantView({ scanId, model, onOpenHandoff }: { scanId
       <Card padded={false} className="flex h-[calc(100vh-13rem)] min-h-[520px] flex-col overflow-hidden">
         <div className="flex items-center gap-3 border-b border-line px-5 py-3">
           <div className="min-w-0"><div className="text-sm font-bold text-ink">Ask about <span className="font-mono">{model.database}</span></div><div className="text-[11px] text-ink-muted">{model.entities.length} entities · {model.relationships.length} relationships · mode: {M.label}</div></div>
-          {log.length > 0 && <button onClick={() => setLog([])} className="ml-auto flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-ink-muted hover:bg-muted hover:text-ink"><RotateCcw size={13} />New conversation</button>}
+          {log.length > 0 && <button onClick={resetConversation} className="ml-auto flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-ink-muted hover:bg-muted hover:text-ink"><RotateCcw size={13} />New conversation</button>}
         </div>
         <div className="scroll-thin flex-1 space-y-5 overflow-y-auto px-5 py-5">
           {log.length === 0 && !busy && (
@@ -91,9 +140,11 @@ export default function AssistantView({ scanId, model, onOpenHandoff }: { scanId
               <motion.div key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-3">
                 <div className="ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-indigo-600 px-4 py-2.5 text-sm text-white">{m.q}</div>
                 <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-line bg-muted/40 p-4">
-                  <div className="mb-3 flex items-center gap-2 text-[11px] text-ink-muted"><Bot size={13} className="text-indigo-500" /><span className="font-semibold text-ink">{m.mode}</span><span>· {m.engine === "built-in" ? "built-in" : m.engine}</span><button onClick={() => { navigator.clipboard?.writeText(m.a); setCopied(i); setTimeout(() => setCopied(null), 1500); }} className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-elevated hover:text-ink">{copied === i ? <Check size={12} /> : <Copy size={12} />}{copied === i ? "Copied" : "Copy"}</button></div>
+                  <div className="mb-3 flex items-center gap-2 text-[11px] text-ink-muted"><Bot size={13} className="text-indigo-500" /><span className="font-semibold text-ink">{m.mode}</span><span>· {m.engine === "built-in" ? "built-in" : m.engine}</span><button onClick={() => { navigator.clipboard?.writeText(isUnverified(m.evidence) ? `${evidenceWarning(m.evidence)}\n\n${m.a}` : m.a); setCopied(i); setTimeout(() => setCopied(null), 1500); }} className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-elevated hover:text-ink">{copied === i ? <Check size={12} /> : <Copy size={12} />}{copied === i ? "Copied" : "Copy"}</button></div>
+                  {isUnverified(m.evidence) && <p className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs font-medium text-ink">{evidenceWarning(m.evidence)}</p>}
+                  {m.evidence === "rule-grounded" && <p className="mb-3 text-[11px] text-ink-muted">{m.providerFallback ? "Configured provider unavailable; using built-in rules. " : ""}Rule-generated assessment from captured metadata and findings, not live verification.</p>}
                   <Markdown source={m.a} />
-                  {m.cites.length > 0 && <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-line pt-3"><span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Cited</span>{m.cites.map((c, j) => <Chip key={j} className="bg-elevated font-mono text-ink ring-line">{c}</Chip>)}</div>}
+                  {m.evidence === "rule-grounded" && m.cites.length > 0 && <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-line pt-3"><span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Captured / rule references</span>{m.cites.map((c, j) => <Chip key={j} className="bg-elevated font-mono text-ink ring-line">{c}</Chip>)}</div>}
                 </div>
               </motion.div>
             ))}
