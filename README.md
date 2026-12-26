@@ -18,7 +18,7 @@ Every schema. Every datastore. One architecture.
 
 **Ask Data / DataTalker:** a native workspace for asking captured-schema questions, preparing review-only SQL and practising on a small independent synthetic dataset. Captured-schema and synthetic practice modes never execute SQL. An optional, default-off **PostgreSQL live COUNT pilot** requires a separate dedicated connection, deployment-approved source, current admin permissions and explicit one-use review/consent. No provider is called and no count values or source rows are stored by Ask Data. Open **Ask Data** in the workspace's Understand section. [Pilot setup and limitations](docs/ASK_DATA_LIVE.md).
 
-**Workload Plans:** inspect an existing PostgreSQL EXPLAIN JSON artifact locally, bind qualified relation names to the selected captured version, compare estimated and reported actual counters, and review conservative diagnostic signals. Raw plans, SQL, filters and parameters are not retained or sent to a server; no execution or automatic index advice. [Offline plan diagnostics](docs/WORKLOAD_PLANS.md).
+**Workload Plans:** inspect one existing PostgreSQL EXPLAIN JSON artifact or compare two locally in the same captured version, bind exact qualified relation names, distinguish estimates and reported actual counters, and review conservative diagnostic signals. Raw plans, SQL, filters and parameters are not retained or sent to a server; no execution or automatic index advice. [Offline plan diagnostics](docs/WORKLOAD_PLANS.md).
 
 ## About
 
@@ -48,8 +48,11 @@ trustworthy:
 1. **Deterministic rules first, AI explains** — never the reverse.
 2. **Evidence levels on every finding** — `schema`, `statistics`, `workload`,
    `sample`, or `heuristic` — with the limitations stated outright.
-3. **Read-only by default** — migrations and ETL scripts are generated for you
-   to review. Nothing is ever executed against your database.
+3. **Read-only by default** — migrations and ETL scripts are generated for
+   review, never applied by the app. Workload plan diagnostics are offline.
+   Metadata introspection and bounded, consent-gated previews are read-only;
+   the separate PostgreSQL live COUNT pilot is default-off and requires a
+   dedicated approved connection, current admin access and explicit review/consent.
 4. **Metadata first** — schemas, shapes and key patterns are stored. Rows are
    not. Live previews are masked, bounded, consent-gated and never persisted.
 5. **Engine-neutral core** — one canonical `SchemaModel`; engine specifics live
@@ -425,6 +428,6 @@ bun run check   # lint + typecheck + tests
 ---
 
 <div align="center">
-  <sub>Deterministic rules first. Evidence over guesswork. Nothing is ever executed against your database.</sub>
+  <sub>Deterministic rules first. Evidence over guesswork. Review-only migrations and ETL; the explicitly approved live COUNT pilot is default-off.</sub>
 </div>
 

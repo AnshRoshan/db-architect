@@ -12,6 +12,16 @@ DB Architect's Workload Plans view is an independent, metadata-first diagnostic 
 
 The separate **Try synthetic plan** example uses an independently authored fictional workshop schema and illustrative runtime values, not the currently selected datastore and not measured in this application.
 
+## Compare two existing plans
+
+After importing Plan A, choose **Compare a second plan** to import Plan B under the same selected project/store/scan/version. Each file must satisfy the existing parser limits; at most two sanitized reports (320 operators combined) remain in memory. Replacing Plan A, clearing both, changing the selected capture or leaving the view discards the pair, including pending reads. Replacing or clearing Plan B leaves Plan A available; a malformed B never silently reuses a previous comparison. The independent synthetic example is not a comparison input.
+
+- The comparison separates root estimated rows/cost (unitless) from supplied top-level reported planning/execution time (milliseconds). A signed B − A delta is only arithmetic on available same-field values; missing fields stay unavailable. No percentages, speedup claim, ranking, or addition of inclusive node costs/timings/rows.
+- A correspondence requires exactly one bound node per captured entity in each artifact, identical captured identity/name/kind, and supported relation-bearing scan operators (sequential, sample, index, index-only, bitmap heap, TID, TID range, foreign). The reported scan type may differ. Any repeated bound entity, ambiguous or missing name, unsupported captured object kind or scan, unknown operator, join or other non-scan stays unpaired. No positional, alias or fuzzy matching; unpaired is not evidence that work was added or removed.
+- A paired detail shows estimates and reported per-loop rows, loops, approximate output across loops and optional inclusive elapsed time separately. If either node did not execute (zero loops), runtime deltas are withheld; absent or out-of-range approximate values are unavailable. No sum of inclusive metrics. Partial field/identity coverage is explicit. Captured index names are shown only if exactly matched; an absent match does not establish an index was unused.
+- Both artifacts are unverified. A common selected capture and qualified names prove neither the same database, query, data, privileges, planner settings, chronology, workload conditions nor comparable provenance. Differences are not causal findings, proof of performance, health, or index advice.
+- Switch between Comparison, Plan A and Plan B to inspect the full original sanitized projections. Explicit per-plan sanitized summary downloads use the same privacy boundary as the single-plan inspector and warn that scope IDs/labels, captured object/index names and metrics may be sensitive. There is no combined export, saved comparison, upload, API or live EXPLAIN. Raw input and file names are not kept.
+
 ## Evidence semantics
 
 - **Estimated:** PostgreSQL planner rows per invocation and startup/total cost (unitless; not milliseconds). Missing fields stay unavailable, not zero. A large estimated row count is not an observed scan.
@@ -23,7 +33,7 @@ All raw input is read once into a transient browser variable and discarded follo
 
 ## Later work
 
-Sanitized pg_stat_statements aggregates/time windows, multi-plan comparison, MySQL slow logs, MongoDB explain/profiler, catalog/lineage and governed quality profiling require dedicated parsers and evidence provenance. Persisted workload-derived findings need source identity, retention/permissions, capture consent, time windows and verified metrics before upgrading evidence. Keep plan advising separate from migration execution and the default-off count pilot.
+Sanitized pg_stat_statements aggregates/time windows, verified capture provenance, MySQL slow logs, MongoDB explain/profiler, catalog/lineage and governed quality profiling require dedicated parsers and evidence provenance. Persisted workload-derived findings need source identity, retention/permissions, capture consent, time windows and verified metrics before upgrading evidence. Keep plan advising separate from migration execution and the default-off count pilot.
 
 
 ## Verification
@@ -35,4 +45,4 @@ WORKLOAD_APP=http://127.0.0.1:3200 CHROMIUM_EXECUTABLE=/path/to/chromium \
   node e2e/workload-plans.e2e.mjs
 ```
 
-The browser regression uses only fictional plan strings and the existing synthetic demo, blocks all external requests, verifies a local sanitized download and exact scope reset, checks malformed/oversized input and dark/light desktop/mobile layouts, and asserts no import/diagnostics/provider API calls. Do not point the test at a real/customer deployment.
+The browser regression uses only fictional plan strings and the existing synthetic demo, blocks all external requests, verifies a local sanitized download and exact scope reset, checks malformed/oversized input, two-plan comparison, missing/repeated operator correspondence, stale scope and dark/light desktop/mobile layouts, and asserts no import/diagnostics/provider API calls. Do not point the test at a real/customer deployment.
