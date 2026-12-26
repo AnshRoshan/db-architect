@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, ArrowRightLeft, Workflow, Compass, ListChecks, Bot, Cable, CheckCircle2, ChevronDown, Database, FileDiff, FileText, FolderKanban, GitCompareArrows, History, LayoutDashboard, Loader2, LogOut, Menu, Network, Plus, ScanSearch, Settings2, ShieldCheck, Sparkles, TableProperties, Wand2, X, XCircle } from "lucide-react";
+import { Activity, ArrowRightLeft, Workflow, Compass, ListChecks, Bot, Cable, CheckCircle2, ChevronDown, Database, FileDiff, FileText, FolderKanban, GitCompareArrows, History, LayoutDashboard, Loader2, LogOut, Menu, MessageSquare, Network, Plus, ScanSearch, Settings2, ShieldCheck, Sparkles, TableProperties, Wand2, X, XCircle } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import AuthScreen from "@/components/auth-screen";
 import ExplorerView from "@/components/views/explorer-view";
 import AnalysisView from "@/components/views/analysis-view";
 import AssistantView from "@/components/views/assistant-view";
+import AskDataView from "@/components/views/ask-data-view";
 import RedesignView from "@/components/views/redesign-view";
 import HandoffView from "@/components/views/handoff-view";
 import { HistoryView, ReportsView } from "@/components/views/share-views";
@@ -26,14 +27,15 @@ import ArchitectureView from "@/components/views/architecture-view";
 import DashboardView, { type DashData } from "@/components/views/dashboard-view";
 import RoadmapPanel from "@/components/roadmap-panel";
 import { engineLabel } from "@/lib/engines";
+import { selectedAskSnapshot } from "@/lib/ask-data";
 import { FIXTURE_ECOMMERCE_SQL, FIXTURE_SAAS_YAML, FIXTURE_MONGO_JSON, FIXTURE_MYSQL_SQL } from "@/lib/fixtures";
 
 import { normFinding, type FindingRow, type ModelT, type ScanRow } from "@/components/views/types";
 
-const NAV = ["Dashboard", "Architecture", "Connect", "Explorer", "Diagram", "Analysis", "Redesign", "Transform", "Advisor", "Diff & Migrate", "AI Handoff", "Reports", "AI Assistant", "History", "Roadmap", "Settings"] as const;
+const NAV = ["Dashboard", "Architecture", "Connect", "Explorer", "Diagram", "Analysis", "Ask Data", "Redesign", "Transform", "Advisor", "Diff & Migrate", "AI Handoff", "Reports", "AI Assistant", "History", "Roadmap", "Settings"] as const;
 type View = (typeof NAV)[number];
 const viewSlug = (v: string) => v.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
-const NAV_ICONS: Record<View, typeof LayoutDashboard> = { Dashboard: LayoutDashboard, Architecture: Workflow, Connect: Cable, Explorer: TableProperties, Diagram: Network, Analysis: ScanSearch, Redesign: Wand2, Transform: ArrowRightLeft, Advisor: Compass, "Diff & Migrate": FileDiff, "AI Handoff": Sparkles, Reports: FileText, "AI Assistant": Bot, History, Roadmap: ListChecks, Settings: Settings2 };
+const NAV_ICONS: Record<View, typeof LayoutDashboard> = { Dashboard: LayoutDashboard, Architecture: Workflow, Connect: Cable, Explorer: TableProperties, Diagram: Network, Analysis: ScanSearch, "Ask Data": MessageSquare, Redesign: Wand2, Transform: ArrowRightLeft, Advisor: Compass, "Diff & Migrate": FileDiff, "AI Handoff": Sparkles, Reports: FileText, "AI Assistant": Bot, History, Roadmap: ListChecks, Settings: Settings2 };
 const SEV_COLOR: Record<string, string> = { critical: "bg-red-600", high: "bg-orange-500", medium: "bg-amber-500", low: "bg-sky-600", info: "bg-muted0" };
 
 /* ── authenticated application shell ───────────────────── */
@@ -62,7 +64,7 @@ export default function DBArchitect() {
   const [dash, setDash] = useState<DashData | null>(null);
   const [scans, setScans] = useState<ScanRow[]>([]);
   const [scanId, setScanId] = useState("");
-  const [detail, setDetail] = useState<{ scan: ScanRow; version: { model: ModelT; label?: string; version?: number } | null; findings: FindingRow[]; layout: { svg?: string; layout?: StoredLayout } | null } | null>(null);
+  const [detail, setDetail] = useState<{ scan: ScanRow; version: { model: ModelT; label?: string; version?: number; id?: string } | null; store?: { id: string; name: string } | null; findings: FindingRow[]; layout: { svg?: string; layout?: StoredLayout } | null } | null>(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ text: string; kind: "success" | "error" } | null>(null);
 
@@ -144,10 +146,19 @@ export default function DBArchitect() {
   const model = (detail?.version?.model as ModelT) ?? null;
   const findings = (detail?.findings ?? []).map(normFinding);
   const project = projects.find((p) => p.id === projectId);
+  // Scan details arrive asynchronously. The Ask Data planner may only see
+  // the exact selected, authorized project/scan snapshot. A stale response
+  // during a source switch must never become a query proposal.
+  const askDetail = project ? selectedAskSnapshot(detail, projectId, scanId) : null;
+  const askScope = askDetail && project ? {
+    project: project.name, store: askDetail.store?.name ?? askDetail.scan.storeName ?? "Captured datastore",
+    scanId: askDetail.scan.id, label: askDetail.version?.label ?? null, version: askDetail.version?.version ?? null,
+    status: askDetail.scan.status,
+  } : null;
   const stats = (dash?.stats ?? {}) as Record<string, number>;
   const NAV_SECTIONS: NavSection[] = [
     { title: "Overview", ids: ["Dashboard", "Architecture", "Connect"] },
-    { title: "Understand", ids: ["Explorer", "Diagram", "Analysis"] },
+    { title: "Understand", ids: ["Explorer", "Diagram", "Analysis", "Ask Data"] },
     { title: "Decide", ids: ["Redesign", "Transform", "Advisor", "Diff & Migrate"] },
     { title: "Share", ids: ["AI Handoff", "Reports", "AI Assistant", "History"] },
     { title: "Workspace", ids: ["Roadmap", "Settings"] },
@@ -155,7 +166,7 @@ export default function DBArchitect() {
   const navItems: NavItem[] = NAV.map((n) => ({
     id: n, label: n, icon: NAV_ICONS[n],
     badge: n === "Analysis" ? (stats.findings ?? 0) || undefined : undefined,
-    isNew: n === "Redesign" || n === "AI Handoff",
+    isNew: n === "Redesign" || n === "AI Handoff" || n === "Ask Data",
   }));
   const paletteItems: PaletteItem[] = [
     ...NAV.map((n) => ({ id: `nav-${n}`, label: n, group: "Go to", icon: NAV_ICONS[n], run: () => go(n) })),
@@ -209,6 +220,7 @@ export default function DBArchitect() {
           {view === "Transform" && <TransformStudio scanId={scanId} projectId={projectId} canWrite={project?.role !== "viewer"} model={model} initialTarget={transformTarget} onOpenScan={(sid) => { loadDash(projectId); go("Diagram", sid); }} notify={notify} />}
           {view === "Advisor" && <AdvisorPanel model={model} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} />}
           {view === "Roadmap" && <RoadmapPanel />}
+          {view === "Ask Data" && <AskDataView key={`${projectId}:${scanId}:${askDetail?.version?.id ?? "pending"}`} model={askDetail?.version?.model ?? null} scope={askScope} onConnect={() => go("Connect")} />}
           {view === "Diagram" && <DiagramStudio model={model} stored={detail?.layout?.layout ?? null} scanId={scanId} onToast={notify} />}
           {view === "Analysis" && <AnalysisView findings={findings} scanId={scanId} canReview={project?.role === "architect" || project?.role === "admin" || project?.role === "owner"} onStatusChanged={() => loadDash(projectId)} />}
           {view === "Diff & Migrate" && <DiffMigrate projectId={projectId} scans={scans} currentScanId={scanId} setMsg={setMsg} />}
@@ -231,6 +243,7 @@ export default function DBArchitect() {
 function viewSubtitle(view: View, model: ModelT | null, label?: string) {
   if (view === "Dashboard") return "Workspace health, recent scans and the next useful action.";
   if (view === "Architecture") return "Every datastore in the system, the schemas inside each one, and what crosses between them.";
+  if (view === "Ask Data") return "Ask captured metadata, prepare review-only SQL, and practice on an isolated synthetic fixture.";
   if (view === "Connect") return "Import a dump or introspect read-only: PostgreSQL (every schema), MySQL, MongoDB or Redis.";
   if (view === "Redesign") return "Feed product requirements to get a deterministic gap analysis, target architecture, DDL/RLS/partitioning and cutover roadmap.";
   if (view === "AI Handoff") return "Export portable Agent Skills (SKILL.md, CLAUDE.md, Cursor .mdc) or ChatGPT prompts — and verify any AI reply deterministically.";

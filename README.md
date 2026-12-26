@@ -16,6 +16,8 @@ Every schema. Every datastore. One architecture.
 
 ---
 
+**Ask Data / DataTalker:** a native workspace for asking captured-schema questions, preparing review-only SQL and practising on a small independent synthetic dataset. No queries run against your connected database, no provider is called by this feature, and no result rows are stored. Open **Ask Data** in the workspace's Understand section. [Scope and future opt-in query safety design](docs/SPEC.md#ask-data--datatalker--native-data-workbench).
+
 ## About
 
 DB Architect turns the **actual structure** of your databases into engineering
