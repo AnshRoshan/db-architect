@@ -10,218 +10,93 @@
     <div class="hero-actions"><a class="button primary" href="start.html">Get started <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></a><a class="button secondary" href="architecture.html">Explore architecture <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h17m-6-6 6 6-6 6"/></svg></a></div>
     <p class="hero-note"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 20 6v6c0 4.5-3 7-8 9-5-2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg> Self-hosted · MIT licensed · Read-only by default</p>
   </div>
-  <figure class="architecture-figure" data-stage="capture" aria-label="Illustrated architecture workflow">
-    <div class="figure-head"><span><i></i> <strong>Architecture workbench</strong></span><span class="figure-meta">Illustrative model · No live data</span></div>
-    <div class="model-plane" id="model-plane"><!-- MODEL START -->
-<svg class="model-svg" viewBox="0 58 690 362" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="model-title model-description" focusable="false">
-      <title id="model-title">A three-dimensional database architecture workbench</title>
-      <desc id="model-description">An illustrative PostgreSQL cylinder, MongoDB document stack and Redis cache connect to a canonical schema model and a review sheet carrying schema evidence and review-only migration. This is a fictional diagram, not a real database or generated analysis.</desc>
-      <defs>
-        <linearGradient id="base" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#30333d"/><stop offset="1" stop-color="#171b23"/></linearGradient>
-        <linearGradient id="blue" x1="0" x2="1" y1="1" y2="0"><stop stop-color="#214e80"/><stop offset=".48" stop-color="#3f93ce"/><stop offset="1" stop-color="#1e5c94"/></linearGradient>
-        <linearGradient id="bluewall" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#17334f"/><stop offset=".36" stop-color="#4a99d4"/><stop offset=".72" stop-color="#266095"/><stop offset="1" stop-color="#163e69"/></linearGradient>
-        <linearGradient id="doc" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#295d58"/><stop offset=".6" stop-color="#58ae93"/><stop offset="1" stop-color="#9de8c8"/></linearGradient>
-        <linearGradient id="cache" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#864d44"/><stop offset=".6" stop-color="#c87b65"/><stop offset="1" stop-color="#f1b28a"/></linearGradient>
-        <linearGradient id="glass" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#242843"/><stop offset=".36" stop-color="#393768"/><stop offset="1" stop-color="#6358a3"/></linearGradient>
-        <linearGradient id="receipt" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#effcf1"/><stop offset=".48" stop-color="#c6ebcc"/><stop offset="1" stop-color="#9adfc8"/></linearGradient>
-        <radialGradient id="halo"><stop stop-color="#8581dd" stop-opacity=".22"/><stop offset="1" stop-color="#8581dd" stop-opacity="0"/></radialGradient>
-        <filter id="shadow" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="10"/></filter>
-      </defs>
-      <g aria-hidden="true">
-<ellipse cx="352" cy="251" rx="300" ry="168" fill="url(#halo)" opacity=".5"/>
-<g transform="matrix(0.93 -0.25 0.44 0.59 53.69 300.11)"><rect width="565" height="213" rx="0" fill="#080a0e" stroke="none" stroke-width=".9" filter="url(#shadow)" opacity=".85"/></g>
-<polygon points="142.5,401.7 668.0,260.5 668.0,271.5 142.5,412.7" fill="#171b24" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="576.5,137.8 668.0,260.5 668.0,271.5 576.5,148.8" fill="#262834" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="51.0,279.0 576.5,137.8 668.0,260.5 142.5,401.7" fill="url(#base)" stroke="#686c7c" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M142.5,402.4 L668.0,261.2" stroke="#686c7c" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<g transform="matrix(0.93 -0.25 0.44 0.59 61.96 280.72)"><rect width="549" height="192" rx="4" fill="none" stroke="#515664" stroke-width=".9" /></g>
-<path d="M69.4,277.7 L153.9,391.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M91.7,271.7 L176.2,385.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M114.0,265.7 L198.5,379.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M136.4,259.7 L220.8,373.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M158.7,253.7 L243.2,367.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M181.0,247.7 L265.5,361.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M203.3,241.7 L287.8,355.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M225.6,235.7 L310.1,349.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M248.0,229.7 L332.4,343.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M270.3,223.7 L354.8,337.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M292.6,217.7 L377.1,331.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M314.9,211.7 L399.4,325.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M337.2,205.7 L421.7,319.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M359.6,199.7 L444.0,313.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M381.9,193.7 L466.4,307.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M404.2,187.7 L488.7,301.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M426.5,181.7 L511.0,295.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M448.8,175.7 L533.3,289.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M471.2,169.7 L555.6,283.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M493.5,163.7 L578.0,277.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M515.8,157.7 L600.3,271.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M538.1,151.7 L622.6,265.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M560.4,145.7 L644.9,259.0" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M65.0,283.9 L575.6,146.6" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M75.6,298.0 L586.2,160.8" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M86.2,312.2 L596.7,174.9" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M96.7,326.3 L607.3,189.1" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M107.3,340.5 L617.9,203.2" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M117.8,354.6 L628.4,217.4" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M128.4,368.8 L639.0,231.6" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M139.0,383.0 L649.5,245.7" stroke="#646b80" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".18"/>
-<path d="M238.1,234.9 L318.6,342.9" stroke="#777b91" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 6" opacity=".48"/>
-<path d="M414.8,187.4 L495.3,295.4" stroke="#777b91" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 6" opacity=".48"/>
-<g transform="matrix(0.93 -0.25 0.44 0.59 61.96 278.72)"><rect width="4" height="4" rx="1" fill="#a2a6b3" stroke="#a2a6b3" stroke-width=".9" /></g>
-<g transform="matrix(0.93 -0.25 0.44 0.59 568.81 142.47)"><rect width="4" height="4" rx="1" fill="#a2a6b3" stroke="#a2a6b3" stroke-width=".9" /></g>
-<g transform="matrix(0.93 -0.25 0.44 0.59 144.68 389.64)"><rect width="4" height="4" rx="1" fill="#a2a6b3" stroke="#a2a6b3" stroke-width=".9" /></g>
-<g transform="matrix(0.93 -0.25 0.44 0.59 651.53 253.39)"><rect width="4" height="4" rx="1" fill="#a2a6b3" stroke="#a2a6b3" stroke-width=".9" /></g>
-<path d="M152.9,398.7 L651.4,264.7" stroke="#737887" stroke-width="0.55" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".35"/>
-<g class="stage-outline capture-outline">
-<g transform="matrix(0.93 -0.25 0.44 0.59 69.30 279.58)"><rect width="176" height="184" rx="3" fill="#5077bc" stroke="#80bafa" stroke-width=".9" fill-opacity=".08" stroke-opacity=".58"/></g>
-</g><g class="stage-outline model-outline">
-<g transform="matrix(0.93 -0.25 0.44 0.59 244.14 232.58)"><rect width="177" height="184" rx="3" fill="#8d70e9" stroke="#af9dfd" stroke-width=".9" fill-opacity=".11" stroke-opacity=".72"/></g>
-</g><g class="stage-outline review-outline">
-<g transform="matrix(0.93 -0.25 0.44 0.59 420.84 185.08)"><rect width="158" height="184" rx="3" fill="#55c29a" stroke="#91e0c2" stroke-width=".9" fill-opacity=".08" stroke-opacity=".64"/></g>
-</g>
-<path d="M174.8,289.7 L251.0,269.2 L287.5,280.7 L314.4,273.4" stroke="#78caff" stroke-width="4.8" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".11"/>
-<path d="M174.8,289.7 L251.0,269.2 L287.5,280.7 L314.4,273.4" stroke="#78caff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" class="signal capture-signal" stroke-dasharray="5.5 4.5"/>
-<circle cx="174.75" cy="289.73" r="3.4" fill="#78caff" stroke="#152631" stroke-width="1.1"/>
-<circle cx="314.43" cy="273.43" r="3.4" fill="#78caff" stroke="#152631" stroke-width="1.1"/>
-<path d="M218.5,263.5 L243.6,256.8 L283.2,270.9 L308.3,264.2" stroke="#82dbbc" stroke-width="4.8" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".11"/>
-<path d="M218.5,263.5 L243.6,256.8 L283.2,270.9 L308.3,264.2" stroke="#82dbbc" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" class="signal capture-signal" stroke-dasharray="5.5 4.5"/>
-<circle cx="218.47" cy="263.52" r="3.4" fill="#82dbbc" stroke="#152631" stroke-width="1.1"/>
-<circle cx="308.27" cy="264.17" r="3.4" fill="#82dbbc" stroke="#152631" stroke-width="1.1"/>
-<path d="M258.9,332.7 L292.4,323.7 L299.0,293.6 L325.0,286.6" stroke="#ffc09d" stroke-width="4.8" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".11"/>
-<path d="M258.9,332.7 L292.4,323.7 L299.0,293.6 L325.0,286.6" stroke="#ffc09d" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" class="signal capture-signal" stroke-dasharray="5.5 4.5"/>
-<circle cx="258.89" cy="332.69" r="3.4" fill="#ffc09d" stroke="#152631" stroke-width="1.1"/>
-<circle cx="324.99" cy="286.59" r="3.4" fill="#ffc09d" stroke="#152631" stroke-width="1.1"/>
-<path d="M416.5,234.2 L444.4,226.7 L472.8,231.8 L514.7,220.6" stroke="#bcacff" stroke-width="4.8" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".11"/>
-<path d="M416.5,234.2 L444.4,226.7 L472.8,231.8 L514.7,220.6" stroke="#bcacff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" class="signal model-signal" stroke-dasharray="5.5 4.5"/>
-<circle cx="416.54" cy="234.19" r="3.4" fill="#bcacff" stroke="#152631" stroke-width="1.1"/>
-<circle cx="514.67" cy="220.56" r="3.4" fill="#bcacff" stroke="#152631" stroke-width="1.1"/>
-<path d="M436.4,257.9 L464.3,250.4 L493.2,254.7 L535.1,243.4" stroke="#83e0ba" stroke-width="4.8" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".11"/>
-<path d="M436.4,257.9 L464.3,250.4 L493.2,254.7 L535.1,243.4" stroke="#83e0ba" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" class="signal review-signal" stroke-dasharray="5.5 4.5"/>
-<circle cx="436.44" cy="257.88" r="3.4" fill="#83e0ba" stroke="#152631" stroke-width="1.1"/>
-<circle cx="535.06" cy="243.41" r="3.4" fill="#83e0ba" stroke="#152631" stroke-width="1.1"/>
-<g class="scene-stage scene-capture">
-<g transform="matrix(0.93 -0.25 0.44 0.59 70.91 286.23)"><rect width="89" height="94" rx="0" fill="#0c121d" stroke="none" stroke-width=".9" opacity=".4"/></g>
-<polygon points="168.4,277.4 168.4,279.8 168.0,282.2 167.2,284.6 166.0,286.9 164.5,289.2 162.6,291.3 160.4,293.2 157.9,295.0 155.1,296.7 152.0,298.1 148.7,299.4 145.2,300.5 141.6,301.3 137.8,301.9 133.9,302.2 130.0,302.4 126.1,302.2 122.1,301.9 118.3,301.3 114.5,300.5 110.9,299.4 107.4,298.1 104.2,296.7 101.2,295.0 98.4,293.2 95.9,291.3 93.8,289.2 91.9,286.9 90.5,284.6 89.4,282.2 88.6,279.8 88.3,277.4 88.3,296.4 88.6,298.8 89.4,301.2 90.5,303.6 91.9,305.9 93.8,308.2 95.9,310.3 98.4,312.2 101.2,314.0 104.2,315.7 107.4,317.1 110.9,318.4 114.5,319.5 118.3,320.3 122.1,320.9 126.1,321.2 130.0,321.4 133.9,321.2 137.8,320.9 141.6,320.3 145.2,319.5 148.7,318.4 152.0,317.1 155.1,315.7 157.9,314.0 160.4,312.2 162.6,310.3 164.5,308.2 166.0,305.9 167.2,303.6 168.0,301.2 168.4,298.8 168.4,296.4" fill="url(#bluewall)" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<g transform="matrix(0.93 -0.25 0.44 0.59 128.35 277.37)"><circle r="39" fill="url(#blue)" stroke="#9bd5ff" stroke-width="1.1"/></g>
-<path d="M168.4,277.4 L168.4,279.8 L168.0,282.2 L167.2,284.6 L166.0,286.9 L164.5,289.2 L162.6,291.3 L160.4,293.2 L157.9,295.0 L155.1,296.7 L152.0,298.1 L148.7,299.4 L145.2,300.5 L141.6,301.3 L137.8,301.9 L133.9,302.2 L130.0,302.4 L126.1,302.2 L122.1,301.9 L118.3,301.3 L114.5,300.5 L110.9,299.4 L107.4,298.1 L104.2,296.7 L101.2,295.0 L98.4,293.2 L95.9,291.3 L93.8,289.2 L91.9,286.9 L90.5,284.6 L89.4,282.2 L88.6,279.8 L88.3,277.4" stroke="#9bd5ff" stroke-width="1.03" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<polygon points="168.4,254.4 168.4,256.8 168.0,259.2 167.2,261.6 166.0,263.9 164.5,266.2 162.6,268.3 160.4,270.2 157.9,272.0 155.1,273.7 152.0,275.1 148.7,276.4 145.2,277.5 141.6,278.3 137.8,278.9 133.9,279.2 130.0,279.4 126.1,279.2 122.1,278.9 118.3,278.3 114.5,277.5 110.9,276.4 107.4,275.1 104.2,273.7 101.2,272.0 98.4,270.2 95.9,268.3 93.8,266.2 91.9,263.9 90.5,261.6 89.4,259.2 88.6,256.8 88.3,254.4 88.3,273.4 88.6,275.8 89.4,278.2 90.5,280.6 91.9,282.9 93.8,285.2 95.9,287.3 98.4,289.2 101.2,291.0 104.2,292.7 107.4,294.1 110.9,295.4 114.5,296.5 118.3,297.3 122.1,297.9 126.1,298.2 130.0,298.4 133.9,298.2 137.8,297.9 141.6,297.3 145.2,296.5 148.7,295.4 152.0,294.1 155.1,292.7 157.9,291.0 160.4,289.2 162.6,287.3 164.5,285.2 166.0,282.9 167.2,280.6 168.0,278.2 168.4,275.8 168.4,273.4" fill="url(#bluewall)" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<g transform="matrix(0.93 -0.25 0.44 0.59 128.35 254.37)"><circle r="39" fill="url(#blue)" stroke="#9bd5ff" stroke-width="1.1"/></g>
-<path d="M168.4,254.4 L168.4,256.8 L168.0,259.2 L167.2,261.6 L166.0,263.9 L164.5,266.2 L162.6,268.3 L160.4,270.2 L157.9,272.0 L155.1,273.7 L152.0,275.1 L148.7,276.4 L145.2,277.5 L141.6,278.3 L137.8,278.9 L133.9,279.2 L130.0,279.4 L126.1,279.2 L122.1,278.9 L118.3,278.3 L114.5,277.5 L110.9,276.4 L107.4,275.1 L104.2,273.7 L101.2,272.0 L98.4,270.2 L95.9,268.3 L93.8,266.2 L91.9,263.9 L90.5,261.6 L89.4,259.2 L88.6,256.8 L88.3,254.4" stroke="#9bd5ff" stroke-width="1.03" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<polygon points="168.4,231.4 168.4,233.8 168.0,236.2 167.2,238.6 166.0,240.9 164.5,243.2 162.6,245.3 160.4,247.2 157.9,249.0 155.1,250.7 152.0,252.1 148.7,253.4 145.2,254.5 141.6,255.3 137.8,255.9 133.9,256.2 130.0,256.4 126.1,256.2 122.1,255.9 118.3,255.3 114.5,254.5 110.9,253.4 107.4,252.1 104.2,250.7 101.2,249.0 98.4,247.2 95.9,245.3 93.8,243.2 91.9,240.9 90.5,238.6 89.4,236.2 88.6,233.8 88.3,231.4 88.3,250.4 88.6,252.8 89.4,255.2 90.5,257.6 91.9,259.9 93.8,262.2 95.9,264.3 98.4,266.2 101.2,268.0 104.2,269.7 107.4,271.1 110.9,272.4 114.5,273.5 118.3,274.3 122.1,274.9 126.1,275.2 130.0,275.4 133.9,275.2 137.8,274.9 141.6,274.3 145.2,273.5 148.7,272.4 152.0,271.1 155.1,269.7 157.9,268.0 160.4,266.2 162.6,264.3 164.5,262.2 166.0,259.9 167.2,257.6 168.0,255.2 168.4,252.8 168.4,250.4" fill="url(#bluewall)" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<g transform="matrix(0.93 -0.25 0.44 0.59 128.35 231.37)"><circle r="39" fill="url(#blue)" stroke="#9bd5ff" stroke-width="1.1"/></g>
-<path d="M168.4,231.4 L168.4,233.8 L168.0,236.2 L167.2,238.6 L166.0,240.9 L164.5,243.2 L162.6,245.3 L160.4,247.2 L157.9,249.0 L155.1,250.7 L152.0,252.1 L148.7,253.4 L145.2,254.5 L141.6,255.3 L137.8,255.9 L133.9,256.2 L130.0,256.4 L126.1,256.2 L122.1,255.9 L118.3,255.3 L114.5,254.5 L110.9,253.4 L107.4,252.1 L104.2,250.7 L101.2,249.0 L98.4,247.2 L95.9,245.3 L93.8,243.2 L91.9,240.9 L90.5,238.6 L89.4,236.2 L88.6,233.8 L88.3,231.4" stroke="#9bd5ff" stroke-width="1.03" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<g transform="matrix(0.93 -0.25 0.44 0.59 128.35 231.37)" fill="none" stroke="#d6f1ff" stroke-width="2.3"><ellipse rx="17" ry="7" cy="-8"/><path d="M-17 -8V9c0 4 8 7 17 7s17-3 17-7V-8M-17 1c0 4 8 7 17 7s17-3 17-7"/></g>
-<text x="141.11" y="283.48" text-anchor="middle" class="model-store-name" fill="#e2f5ff">PostgreSQL</text>
-<polygon points="191.7,280.0 252.1,263.7 252.1,268.7 191.7,285.0" fill="#276451" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="228.4,231.9 252.1,263.7 252.1,268.7 228.4,236.9" fill="#1d6957" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="167.9,248.1 228.4,231.9 252.1,263.7 191.7,280.0" fill="url(#doc)" stroke="#99dfc6" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M191.7,280.7 L252.1,264.4" stroke="#99dfc6" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<polygon points="191.7,273.0 252.1,256.7 252.1,261.7 191.7,278.0" fill="#276451" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="228.4,224.9 252.1,256.7 252.1,261.7 228.4,229.9" fill="#1d6957" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="167.9,241.1 228.4,224.9 252.1,256.7 191.7,273.0" fill="url(#doc)" stroke="#99dfc6" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M191.7,273.7 L252.1,257.4" stroke="#99dfc6" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<polygon points="191.7,266.0 252.1,249.7 252.1,254.7 191.7,271.0" fill="#276451" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="228.4,217.9 252.1,249.7 252.1,254.7 228.4,222.9" fill="#1d6957" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="167.9,234.1 228.4,217.9 252.1,249.7 191.7,266.0" fill="url(#doc)" stroke="#99dfc6" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M191.7,266.7 L252.1,250.4" stroke="#99dfc6" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<g transform="matrix(0.93 -0.25 0.44 0.59 167.92 233.11)" fill="none" stroke="#103e30" stroke-width="1.7" stroke-linecap="round"><path d="M14 12h17l7 7v22H14zM31 12v8h7M20 27h12M20 34h9"/><text x="55" y="45" text-anchor="end" class="model-micro" fill="#103e30" stroke="none">DOC</text></g>
-<g transform="matrix(0.93 -0.25 0.44 0.59 192.51 298.58)"><rect width="69" height="17" rx="3" fill="#204d42" stroke="#81d5b8" stroke-width=".6"/><text x="34.5" y="11.7" text-anchor="middle" class="model-tiny" fill="#c1f4e0">MongoDB</text></g>
-<polygon points="158.1,365.1 282.7,331.6 282.7,341.6 158.1,375.1" fill="#643b39" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="264.2,306.9 282.7,331.6 282.7,341.6 264.2,316.9" fill="#6e3d33" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="139.6,340.4 264.2,306.9 282.7,331.6 158.1,365.1" fill="#914b42" stroke="#d39680" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M158.1,365.8 L282.7,332.3" stroke="#d39680" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<polygon points="164.3,344.1 193.2,336.3 193.2,343.3 164.3,351.1" fill="#8c5248" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="182.6,322.2 193.2,336.3 193.2,343.3 182.6,329.2" fill="#72463a" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="153.8,329.9 182.6,322.2 193.2,336.3 164.3,344.1" fill="url(#cache)" stroke="#ffcf9b" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M164.3,344.8 L193.2,337.0" stroke="#ffcf9b" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<g transform="matrix(0.93 -0.25 0.44 0.59 153.76 329.91)"><rect x="7" y="7" width="16" height="9" rx="2" fill="none" stroke="#653729" stroke-width="1"/><circle cx="11" cy="11.5" r="1.5" fill="#653729"/></g>
-<polygon points="201.5,334.1 230.4,326.3 230.4,333.3 201.5,341.1" fill="#8c5248" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="219.8,312.2 230.4,326.3 230.4,333.3 219.8,319.2" fill="#72463a" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="191.0,319.9 219.8,312.2 230.4,326.3 201.5,334.1" fill="url(#cache)" stroke="#ffcf9b" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M201.5,334.8 L230.4,327.0" stroke="#ffcf9b" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<g transform="matrix(0.93 -0.25 0.44 0.59 190.96 319.91)"><rect x="7" y="7" width="16" height="9" rx="2" fill="none" stroke="#653729" stroke-width="1"/><circle cx="11" cy="11.5" r="1.5" fill="#653729"/></g>
-<polygon points="238.7,324.1 267.6,316.3 267.6,323.3 238.7,331.1" fill="#8c5248" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="257.0,302.2 267.6,316.3 267.6,323.3 257.0,309.2" fill="#72463a" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="228.2,309.9 257.0,302.2 267.6,316.3 238.7,324.1" fill="url(#cache)" stroke="#ffcf9b" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M238.7,324.8 L267.6,317.0" stroke="#ffcf9b" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<g transform="matrix(0.93 -0.25 0.44 0.59 228.16 309.91)"><rect x="7" y="7" width="16" height="9" rx="2" fill="none" stroke="#653729" stroke-width="1"/><circle cx="11" cy="11.5" r="1.5" fill="#653729"/></g>
-<g transform="matrix(0.93 -0.25 0.44 0.59 195.64 367.15)"><text x="28" y="9" text-anchor="middle" class="model-tiny" fill="#ffc8a7">Redis</text></g>
-</g><g class="scene-stage scene-model">
-<polygon points="316.8,305.5 473.0,263.5 473.0,272.5 316.8,314.5" fill="#343049" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="426.8,201.5 473.0,263.5 473.0,272.5 426.8,210.5" fill="#2d2a3d" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="270.6,243.5 426.8,201.5 473.0,263.5 316.8,305.5" fill="#4e456e" stroke="#a393db" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M316.8,306.2 L473.0,264.2" stroke="#a393db" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<polygon points="287.7,116.5 422.5,80.2 424.7,83.2 289.9,119.4" fill="#8576c4" stroke="#9890cf" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="422.5,80.2 424.7,83.2 424.7,207.2 422.5,204.2" fill="#474066" stroke="#9890cf" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="289.9,119.4 424.7,83.2 424.7,207.2 289.9,243.4" fill="#39385d" stroke="#9890cf" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="304.9,120.6 439.7,84.4 441.9,87.3 307.1,123.6" fill="#a49ae8" stroke="#c1b3fa" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="439.7,84.4 441.9,87.3 441.9,216.3 439.7,213.4" fill="#5f4d95" stroke="#c1b3fa" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="307.1,123.6 441.9,87.3 441.9,216.3 307.1,252.6" fill="url(#glass)" stroke="#c1b3fa" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<g transform="matrix(0.93 -0.25 0 1 307.09 123.57)">
-<rect x="5" y="5" width="135" height="119" rx="4" fill="none" stroke="#bca8ff" stroke-opacity=".5"/>
-      <path d="M106 7h12L76 124H64Z" fill="#dfd4ff" opacity=".07"/>
-      <text x="12" y="18" class="model-micro" fill="#d8ccff">CANONICAL</text>
-      <text x="12" y="34" class="model-big" fill="#f2edff">SchemaModel</text>
-      <path d="M21 56v42m0-26h11m-11 25h11" fill="none" stroke="#cbbaff" stroke-width="1.45"/>
-      <circle cx="21" cy="56" r="2.8" fill="#8be4ff"/>
-      <circle cx="21" cy="72" r="2.8" fill="#b9a3ff"/>
-      <circle cx="21" cy="97" r="2.8" fill="#85e6c4"/>
-      <g transform="translate(32 47)"><rect width="100" height="17" rx="3" fill="#2b345b" stroke="#7bbbe5" stroke-width=".7"/><text x="8" y="11.7" class="model-code" fill="#c9edff">auth.users</text></g>
-      <g transform="translate(32 70)"><rect width="100" height="17" rx="3" fill="#413460" stroke="#c6b0fc" stroke-width=".7"/><text x="8" y="11.7" class="model-code" fill="#f2e9ff">sales.orders</text></g>
-      <g transform="translate(32 93)"><rect width="100" height="17" rx="3" fill="#28574f" stroke="#8edcbf" stroke-width=".7"/><text x="8" y="11.7" class="model-code" fill="#d9ffec">catalog.products</text></g>
-      <text x="12" y="119" class="model-micro" fill="#d3c6fb">CONSTRAINTS + LINKS</text>
-</g>
-<polygon points="323.9,294.2 333.2,291.7 333.2,296.7 323.9,299.2" fill="#554675" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="320.1,274.0 333.2,291.7 333.2,296.7 320.1,279.0" fill="#494164" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="310.8,276.5 320.1,274.0 333.2,291.7 323.9,294.2" fill="#9678cb" stroke="#c3aff5" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M323.9,294.9 L333.2,292.4" stroke="#c3aff5" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<polygon points="451.4,259.9 460.7,257.4 460.7,262.4 451.4,264.9" fill="#554675" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="447.5,239.7 460.7,257.4 460.7,262.4 447.5,244.7" fill="#494164" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="438.2,242.2 447.5,239.7 460.7,257.4 451.4,259.9" fill="#9678cb" stroke="#c3aff5" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M451.4,260.6 L460.7,258.1" stroke="#c3aff5" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-</g><g class="scene-stage scene-review">
-<polygon points="498.8,261.6 632.7,225.6 632.7,233.6 498.8,269.6" fill="#284c46" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="588.7,166.6 632.7,225.6 632.7,233.6 588.7,174.6" fill="#284e3e" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="454.8,202.6 588.7,166.6 632.7,225.6 498.8,261.6" fill="#477d68" stroke="#9bdcc5" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M498.8,262.3 L632.7,226.3" stroke="#9bdcc5" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<polygon points="467.0,96.0 584.1,64.5 586.3,67.4 469.2,98.9" fill="#cee6bf" stroke="#a3dcc5" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="584.1,64.5 586.3,67.4 586.3,170.4 584.1,167.5" fill="#5d987e" stroke="#a3dcc5" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="469.2,98.9 586.3,67.4 586.3,170.4 469.2,201.9" fill="#6aa28d" stroke="#a3dcc5" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="484.2,98.1 601.4,66.6 603.6,69.5 486.4,101.0" fill="#e1f8da" stroke="#f2fff0" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="601.4,66.6 603.6,69.5 603.6,174.5 601.4,171.6" fill="#73b59b" stroke="#f2fff0" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="486.4,101.0 603.6,69.5 603.6,174.5 486.4,206.0" fill="url(#receipt)" stroke="#f2fff0" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<g transform="matrix(0.93 -0.25 0 1 486.38 101.04)">
-<rect x="5" y="5" width="116" height="95" rx="4" fill="none" stroke="#6bad91" stroke-width=".7"/>
-      <path d="M96 6h12l-32 93H64Z" fill="#fff" opacity=".24"/>
-      <text x="12" y="18" class="model-micro" fill="#316554">REVIEW PACK</text>
-      <text x="12" y="35" class="model-big" fill="#193e36">Evidence</text>
-      <path d="M12 42h102" stroke="#6eb69d" stroke-width=".9"/>
-      <g transform="translate(12 49)"><circle cx="5.5" cy="5.5" r="5.3" fill="#367f67"/><path d="m3 5.4 1.8 1.8 3.4-3.4" fill="none" stroke="#f6fff9" stroke-width="1.2" stroke-linecap="round"/><text x="15" y="9" class="model-code" fill="#204e40">Schema evidence</text></g>
-      <g transform="translate(12 68)"><path d="M0 1h10l-5 9z" fill="#a76c22"/><text x="15" y="9" class="model-code" fill="#204e40">Review migration</text></g>
-      <rect x="12" y="85" width="102" height="9" rx="2.6" fill="#9bd2ba"/>
-      <text x="63" y="91.7" text-anchor="middle" class="model-micro" fill="#275848">NO AUTO-APPLY</text>
-</g>
-<polygon points="499.7,244.3 507.1,242.3 507.1,247.3 499.7,249.3" fill="#558a74" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="496.1,227.6 507.1,242.3 507.1,247.3 496.1,232.6" fill="#427e68" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="488.7,229.6 496.1,227.6 507.1,242.3 499.7,244.3" fill="#b0e3c0" stroke="#d2f2d8" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M499.7,245.0 L507.1,243.0" stroke="#d2f2d8" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-<polygon points="613.1,213.8 620.6,211.8 620.6,216.8 613.1,218.8" fill="#558a74" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="609.6,197.1 620.6,211.8 620.6,216.8 609.6,202.1" fill="#427e68" stroke="none" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<polygon points="602.1,199.1 609.6,197.1 620.6,211.8 613.1,213.8" fill="#b0e3c0" stroke="#d2f2d8" stroke-width=".8" opacity="1" stroke-linejoin="round"/>
-<path d="M613.1,214.5 L620.6,212.5" stroke="#d2f2d8" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-</g>
-<g transform="matrix(0.93 -0.25 0.44 0.59 156.87 382.53)"><text x="0" y="12" class="model-num" fill="#9dd9fc">01</text><text x="22" y="12" class="model-stage-label" fill="#9dd9fc">SOURCES</text></g>
-<g transform="matrix(0.93 -0.25 0.44 0.59 336.36 334.28)"><text x="0" y="12" class="model-num" fill="#c7b8ff">02</text><text x="22" y="12" class="model-stage-label" fill="#c7b8ff">MODEL</text></g>
-<g transform="matrix(0.93 -0.25 0.44 0.59 512.13 287.03)"><text x="0" y="12" class="model-num" fill="#a7eacb">03</text><text x="22" y="12" class="model-stage-label" fill="#a7eacb">REVIEW</text></g>
-</g></svg>
-<!-- MODEL END --></div>
-    <div class="model-controls" role="group" aria-label="Explore the architecture workflow">
-      <button type="button" class="model-button capture" data-stage-choice="capture" aria-pressed="true" aria-controls="stage-detail"><span class="stage-num">01</span> Capture <span class="stage-dot"></span></button>
-      <button type="button" class="model-button model" data-stage-choice="model" aria-pressed="false" aria-controls="stage-detail"><span class="stage-num">02</span> Model <span class="stage-dot"></span></button>
-      <button type="button" class="model-button review" data-stage-choice="review" aria-pressed="false" aria-controls="stage-detail"><span class="stage-num">03</span> Review <span class="stage-dot"></span></button>
+  <figure class="architecture-figure product-workbench" data-stage="schema" aria-label="Interactive fictional DB Architect workspace">
+    <div class="wb-chrome">
+      <span class="wb-brand"><img src="assets/mark.svg" width="22" height="22" alt=""> <strong>DB Architect</strong><span class="wb-chrome-slash">/</span><span class="wb-workspace-name">Commerce example</span></span>
+      <span class="wb-preview-badge"><i></i> Fictional capture</span>
     </div>
-    <noscript><p class="no-script">Static illustration. Read the <a href="architecture.html">architecture guide</a> for all stages.</p></noscript><figcaption id="stage-detail" class="stage-detail" aria-live="polite"><strong id="stage-title">Capture the shape, not the rows.</strong><span id="stage-copy">Import schemas or inspect approved read-only sources. Preserve the structures and declared relationships that matter.</span></figcaption>
+    <div class="wb-tabs" role="tablist" aria-label="Explore the sample workspace">
+      <button type="button" role="tab" id="wb-tab-schema" data-wb-tab="schema" aria-controls="wb-panel-schema" aria-selected="true" tabindex="0" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="7" height="6" rx="1"/><rect x="14" y="14" width="7" height="6" rx="1"/><path d="M6.5 10v7H14m3.5-3V7H10"/></svg>Schema<span class="wb-tab-num">01</span></button>
+      <button type="button" role="tab" id="wb-tab-impact" data-wb-tab="impact" aria-controls="wb-panel-impact" aria-selected="false" tabindex="-1" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M6 8.5v7m0-3.5h7a5 5 0 0 0 5-5V8.5"/></svg>Impact<span class="wb-tab-num">02</span></button>
+      <button type="button" role="tab" id="wb-tab-review" data-wb-tab="review" aria-controls="wb-panel-review" aria-selected="false" tabindex="-1" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5m-10 5 2 2 4-4"/></svg>Review<span class="wb-tab-num">03</span></button>
+    </div>
+    <div class="wb-body">
+      <aside class="wb-sidebar" aria-label="Sample captured entities">
+        <div class="wb-source"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3"/></svg><div><strong>commerce_core</strong><small>PostgreSQL · v1</small></div></div>
+        <p class="wb-sidebar-label">Schemas <b>03</b></p>
+        <div class="wb-schema-group wb-auth"><span><i></i> auth</span><button type="button" data-wb-select="auth.users" aria-pressed="false" disabled><span class="wb-mini-table"></span>users</button></div>
+        <div class="wb-schema-group wb-sales"><span><i></i> sales</span><button type="button" data-wb-select="sales.orders" aria-pressed="true" disabled><span class="wb-mini-table"></span>orders</button><button type="button" data-wb-select="sales.order_items" aria-pressed="false" disabled><span class="wb-mini-table"></span>order_items</button></div>
+        <div class="wb-schema-group wb-catalog"><span><i></i> catalog</span><button type="button" data-wb-select="catalog.products" aria-pressed="false" disabled><span class="wb-mini-table"></span>products</button></div>
+        <div class="wb-local-status"><span></span><span>Captured schema<br><small>No live connection</small></span></div>
+      </aside>
+      <div class="wb-workspace">
+        <p class="wb-sr-only" id="wb-selection-status" aria-live="polite"></p>
+        <label class="wb-mobile-picker">Table <select id="wb-entity-select" aria-label="Select sample table" disabled><option value="auth.users">auth.users</option><option value="sales.orders" selected>sales.orders</option><option value="sales.order_items">sales.order_items</option><option value="catalog.products">catalog.products</option></select></label>
+        <section class="wb-panel" id="wb-panel-schema" role="tabpanel" aria-labelledby="wb-tab-schema">
+          <div class="wb-panel-head"><div><span class="wb-crumb">Explorer / Diagram</span><h2>Relationship map</h2></div><span class="wb-panel-badge"><i></i> 4 entities</span></div>
+          <div class="wb-graph" role="group" aria-label="Fictional table relationship map" aria-describedby="wb-relationship-description">
+            <p class="wb-sr-only" id="wb-relationship-description">Declared: sales.orders.user_id references auth.users.id; sales.order_items.order_id references sales.orders.id; sales.order_items.product_id references catalog.products.id. Inferred only: sales.orders.product_hint relates to catalog.products.id.</p>
+            <svg class="wb-edges" viewBox="0 0 1000 680" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <defs><marker id="wb-arrow" markerWidth="22" markerHeight="22" refX="19" refY="11" orient="auto" markerUnits="userSpaceOnUse"><path d="M3 3l16 8L3 19z" fill="#89a8d5"/></marker><marker id="wb-arrow-inferred" markerWidth="22" markerHeight="22" refX="19" refY="11" orient="auto" markerUnits="userSpaceOnUse"><path d="M3 3l16 8L3 19z" fill="#e1b178"/></marker></defs>
+              <path class="wb-edge wb-declared" data-link-from="sales.orders" data-link-to="auth.users" data-link-from-field="user_id" data-link-to-field="id" data-link-kind="declared" d="M550 177 H452" marker-end="url(#wb-arrow)"/>
+              <path class="wb-edge wb-declared" data-link-from="sales.order_items" data-link-to="sales.orders" data-link-from-field="order_id" data-link-to-field="id" data-link-kind="declared" d="M778 397 V324" marker-end="url(#wb-arrow)"/>
+              <path class="wb-edge wb-declared" data-link-from="sales.order_items" data-link-to="catalog.products" data-link-from-field="product_id" data-link-to-field="id" data-link-kind="declared" d="M550 503 H452" marker-end="url(#wb-arrow)"/>
+              <path class="wb-edge wb-inferred" data-link-from="sales.orders" data-link-to="catalog.products" data-link-from-field="product_hint" data-link-to-field="id" data-link-kind="inferred" d="M550 268 C515 268 517 424 451 445" marker-end="url(#wb-arrow-inferred)"/>
+            </svg>
+            <button type="button" class="wb-node wb-auth" data-wb-node="auth.users" data-wb-select="auth.users" aria-pressed="false" disabled>
+              <span class="wb-node-top"><span class="wb-node-schema">auth</span><span class="wb-node-dot"></span></span><strong>users</strong>
+              <span class="wb-field"><span data-field-name="id" data-field-type="uuid" data-field-key="PK">id</span><span class="wb-key pk">PK</span></span>
+              <span class="wb-field"><span data-field-name="email" data-field-type="text" data-field-key="">email</span><span>text</span></span>
+            </button>
+            <button type="button" class="wb-node wb-sales" data-wb-node="sales.orders" data-wb-select="sales.orders" aria-pressed="true" disabled>
+              <span class="wb-node-top"><span class="wb-node-schema">sales</span><span class="wb-node-dot"></span></span><strong>orders</strong>
+              <span class="wb-field"><span data-field-name="id" data-field-type="uuid" data-field-key="PK">id</span><span class="wb-key pk">PK</span></span>
+              <span class="wb-field"><span data-field-name="user_id" data-field-type="uuid" data-field-key="FK">user_id</span><span class="wb-key fk">FK</span></span>
+              <span class="wb-field"><span data-field-name="product_hint" data-field-type="uuid" data-field-key="">product_hint</span><span class="wb-key inf">?</span></span>
+            </button>
+            <button type="button" class="wb-node wb-catalog" data-wb-node="catalog.products" data-wb-select="catalog.products" aria-pressed="false" disabled>
+              <span class="wb-node-top"><span class="wb-node-schema">catalog</span><span class="wb-node-dot"></span></span><strong>products</strong>
+              <span class="wb-field"><span data-field-name="id" data-field-type="uuid" data-field-key="PK">id</span><span class="wb-key pk">PK</span></span>
+              <span class="wb-field"><span data-field-name="sku" data-field-type="text" data-field-key="">sku</span><span>text</span></span>
+            </button>
+            <button type="button" class="wb-node wb-sales" data-wb-node="sales.order_items" data-wb-select="sales.order_items" aria-pressed="false" disabled>
+              <span class="wb-node-top"><span class="wb-node-schema">sales</span><span class="wb-node-dot"></span></span><strong>order_items</strong>
+              <span class="wb-field"><span data-field-name="id" data-field-type="uuid" data-field-key="PK">id</span><span class="wb-key pk">PK</span></span>
+              <span class="wb-field"><span data-field-name="order_id" data-field-type="uuid" data-field-key="FK">order_id</span><span class="wb-key fk">FK</span></span>
+              <span class="wb-field"><span data-field-name="product_id" data-field-type="uuid" data-field-key="FK">product_id</span><span class="wb-key fk">FK</span></span>
+            </button>
+          </div>
+          <div class="wb-legend"><span><i></i>Declared FK</span><span><i class="inferred"></i>Inferred</span><span class="wb-legend-dir">Table → referenced table</span></div>
+          <div class="wb-inspector">
+            <div class="wb-inspect-top"><span>Selected table</span><button type="button" class="wb-action" data-wb-go="impact" disabled>Inspect impact <span aria-hidden="true">→</span></button></div>
+            <strong id="wb-selected-name">sales.orders</strong>
+            <div class="wb-inspect-fields" id="wb-selected-fields"><span><b>PK</b> id <small>uuid</small></span><span><b>FK</b> user_id <small>uuid</small></span><span>product_hint <small>uuid</small></span></div>
+          </div>
+        </section>
+        <section class="wb-panel" id="wb-panel-impact" role="tabpanel" aria-labelledby="wb-tab-impact" hidden>
+          <div class="wb-panel-head"><div><span class="wb-crumb">Explorer / Impact</span><h2>Declared paths</h2></div><span class="wb-panel-badge wb-metadata"><i></i> Metadata only</span></div>
+          <div class="wb-focus"><span>Selected table</span><strong id="wb-impact-name">sales.orders</strong></div>
+          <div class="wb-directions" role="group" aria-label="Dependency direction">
+            <button type="button" data-wb-direction="incoming" aria-pressed="true" disabled><span>↙ Referenced by</span><strong id="wb-incoming">1<span> reached</span></strong></button>
+            <button type="button" data-wb-direction="outgoing" aria-pressed="false" disabled><span>↗ References</span><strong id="wb-outgoing">1<span> reached</span></strong></button>
+          </div>
+          <div class="wb-path-header"><strong id="wb-path-title">Reverse dependents</strong><span id="wb-path-count">1 declared path</span></div>
+          <div class="wb-path-list" id="wb-path-list"></div>
+          <div class="wb-inferred-note"><span class="wb-inferred-tag">INFERRED · SEPARATE</span><p id="wb-impact-inferred">sales.orders.product_hint → catalog.products.id · not traversed</p></div>
+          <div class="wb-panel-foot"><span>Captured definitions, not enforcement or lineage.</span><button type="button" class="wb-action" data-wb-go="review" disabled>Review change <span aria-hidden="true">→</span></button></div>
+        </section>
+        <section class="wb-panel" id="wb-panel-review" role="tabpanel" aria-labelledby="wb-tab-review" hidden>
+          <div class="wb-panel-head"><div><span class="wb-crumb">Design / Review</span><h2>Review a change</h2></div><span class="wb-panel-badge wb-await"><i></i> Review only</span></div>
+          <div class="wb-focus"><span>Hypothetical rename</span><strong id="wb-review-name">sales.orders.id</strong></div>
+          <div class="wb-diff" aria-label="Illustrative, not executed schema change"><div><span class="wb-diff-label">Captured</span><code>− id <span>uuid · PK</span></code></div><div><span class="wb-diff-label">Proposed</span><code>+ record_id <span>uuid · PK</span></code></div></div>
+          <div class="wb-review-summary"><div><span class="wb-review-count" id="wb-review-incoming">1</span><span>Reverse reached</span></div><div><span class="wb-review-count" id="wb-review-outgoing">1</span><span>Referenced reached</span></div><div><span class="wb-review-count" id="wb-review-inferred">1</span><span>Inferred, separate</span></div></div>
+          <div class="wb-review-check"><span>Review checklist</span><ul><li><i></i> Inspect declared field mappings</li><li><i></i> Review reached entities and omissions</li><li><i></i> Keep inferred relationships separate</li></ul></div>
+          <div class="wb-panel-foot"><span>No migration generated or executed here.</span><button type="button" class="wb-action" data-wb-go="impact" disabled>Inspect paths <span aria-hidden="true">↗</span></button></div>
+        </section>
+      </div>
+    </div>
+    <figcaption id="wb-caption" class="wb-caption" aria-live="polite"><span class="wb-caption-dot"></span><div><strong id="wb-caption-title">Explore the model before changing it.</strong><span id="wb-caption-copy">Choose a table, follow its declared relationships, then inspect a hypothetical change.</span></div><span class="wb-caption-label">LOCAL PREVIEW</span></figcaption>
+    <noscript><p class="wb-noscript">Static sample schema. Solid arrows show the three declared table references; the dashed arrow is an inferred mapping. Read the <a href="architecture.html#model">architecture guide</a> to explore the actual workspace.</p></noscript>
   </figure>
 </section>
 <section class="wrap engine-strip" aria-label="Supported database engines">
