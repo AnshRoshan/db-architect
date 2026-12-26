@@ -447,16 +447,23 @@ The same commands work with `npm run` if you prefer npm.
 <details>
 <summary>Environment variables and their purposes</summary>
 
-Everything lives in `.env.local`. See [`.env.example`](.env.example) for the
-annotated list.
+Most app settings live in `.env.local`. Set process-level TLS trust before Node
+starts. See [`.env.example`](.env.example) for the annotated list.
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `DATABASE_URL` | Demo, sign-in, workspaces and live features | Application metadata PostgreSQL connection string |
 | `DB_ARCHITECT_SECRET` | Production | Key that seals connection credentials (AES-256-GCM) |
-| `DB_ARCHITECT_HOST_ALLOWLIST` | No | Hosts permitted past the SSRF guard |
+| `DB_ARCHITECT_HOST_ALLOWLIST` | No | Hosts permitted past the textual host admission guard |
+| `DB_ARCHITECT_PG_LOCAL_PLAINTEXT_PORTS` | Local-only opt-in | Exact approved PostgreSQL plaintext ports on literal 127.0.0.1 |
+| `NODE_EXTRA_CA_CERTS` | Private TLS CA only | Approved CA certificate file, configured before Node starts |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | No | Provider-backed assistant |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | No | Provider-backed assistant |
+
+PostgreSQL architecture connections require verified TLS by default. Read the
+[transport policy and migration guide](docs/POSTGRES_TRANSPORT.md) before
+upgrading existing deployments. The dedicated Ask Data COUNT pilot has an
+independent approval and pinned transport policy.
 
 </details>
 

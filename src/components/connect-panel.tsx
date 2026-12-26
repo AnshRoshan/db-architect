@@ -10,7 +10,7 @@ import { FIXTURE_ECOMMERCE_SQL, FIXTURE_MONGO_JSON, FIXTURE_MYSQL_SQL, FIXTURE_S
 import { FIXTURE_COMMERCE_MONGO_JSON, FIXTURE_MULTISCHEMA_SQL, FIXTURE_REDIS_JSON } from "@/lib/fixtures-polyglot";
 
 type Tab = "upload" | "postgres" | "mysql" | "mongodb" | "redis";
-type Conn = { id: string; name: string; engine: string; status: string; maskedConnection?: string; hasCredentials?: boolean; schemaSelection?: string; purpose?: string };
+type Conn = { id: string; name: string; engine: string; status: string; maskedConnection?: string; hasCredentials?: boolean; schemaSelection?: string; purpose?: string; sslMode?: string; lastTestResult?: { ok?: boolean; transportProfile?: "verified_tls" | "local_plaintext" } | null; lastTestedAt?: string | null };
 type Namespace = { name: string; tables: number; views: number; owner?: string | null; keys?: number };
 type Discovery = { kind: string; namespaces: Namespace[]; note?: string };
 export type StoreOption = { id: string; name: string; engine: string; role: string };
@@ -39,11 +39,12 @@ function detect(name: string, content: string): string | null {
 
 const input = "mt-1.5 w-full rounded-xl border border-line bg-elevated px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-ink-muted/60 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10";
 const label = "text-xs font-semibold text-ink-muted";
+const transportSuffix = (profile: unknown) => profile === "verified_tls" ? " · verified TLS" : profile === "local_plaintext" ? " · approved local plaintext" : "";
 
 export default function ConnectPanel({ projectId, stores, onImported, setMsg, canProvisionLive=false }: { canProvisionLive?:boolean; projectId: string; stores: StoreOption[]; onImported: (scanId: string) => void; setMsg: (s: string) => void }) {
   const [tab, setTab] = useState<Tab>("upload");
   const [countOnly,setCountOnly]=useState(false);
-  const [form, setForm] = useState({ host: "", port: "5432", database: "postgres", username: "", password: "", uri: "", sampleSize: "200", sslMode: "prefer", db: "0", maxKeys: "2000", match: "" });
+  const [form, setForm] = useState({ host: "", port: "5432", database: "postgres", username: "", password: "", uri: "", sampleSize: "200", sslMode: "verify-full", db: "0", maxKeys: "2000", match: "" });
   const [selection, setSelection] = useState("*");
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
   const [file, setFile] = useState<{ name: string; content: string } | null>(null);
@@ -69,9 +70,9 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg, ca
     setCountOnly(false);
     setDiscovery(null);
     setSelection(t === "postgres" ? "*" : "");
-    if (t === "postgres") setForm((f) => ({ ...f, port: "5432", database: f.database || "postgres" }));
-    if (t === "mysql") setForm((f) => ({ ...f, port: "3306", database: f.database === "postgres" ? "" : f.database }));
-    if (t === "redis") setForm((f) => ({ ...f, port: "6379", sslMode: f.sslMode === "prefer" ? "disable" : f.sslMode }));
+    if (t === "postgres") setForm((f) => ({ ...f, port: "5432", database: f.database || "postgres", sslMode: "verify-full" }));
+    if (t === "mysql") setForm((f) => ({ ...f, port: "3306", database: f.database === "postgres" ? "" : f.database, sslMode: f.sslMode === "verify-full" ? "prefer" : f.sslMode }));
+    if (t === "redis") setForm((f) => ({ ...f, port: "6379", sslMode: f.sslMode === "prefer" || f.sslMode === "verify-full" ? "disable" : f.sslMode }));
   }
   const post = (url: string, body: unknown, method = "POST") => fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ error: "Could not reach the server" }));
   const storePayload = () => (storeTarget === "auto" ? {} : storeTarget === "new" ? { storeName: newStore.name.trim() || undefined, storeRole: newStore.role } : { dataStoreId: storeTarget });
@@ -80,7 +81,7 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg, ca
     : { engine: tab, host: form.host, port: Number(form.port), database: form.database, username: form.username, password: form.password, sslMode: form.sslMode, schemaSelection: selection };
   const nsWord = tab === "upload" ? "schema" : namespaceLabel(tab);
 
-  async function test() { setBusy("test"); const r = await post("/api/v1/connections/test", liveBody()); setBusy(null); setMsg(r.ok ? `✓ Connected${r.version ? ` · ${r.version}` : ""}${r.collections !== undefined ? ` · ${r.collections} collections` : ""}${r.keys !== undefined ? ` · ${Number(r.keys).toLocaleString()} keys` : ""} in ${r.latencyMs}ms` : `Connection failed: ${r.error ?? "unknown error"}`); }
+  async function test() { setBusy("test"); const r = await post("/api/v1/connections/test", liveBody()); setBusy(null); setMsg(r.ok ? `✓ Connected${r.version ? ` · ${r.version}` : ""}${r.collections !== undefined ? ` · ${r.collections} collections` : ""}${r.keys !== undefined ? ` · ${Number(r.keys).toLocaleString()} keys` : ""} in ${r.latencyMs}ms${transportSuffix(r.transportProfile)}` : `Connection failed: ${r.error ?? "unknown error"}`); }
   async function discover() {
     setBusy("discover");
     const r = await post("/api/v1/connections/schemas", liveBody());
@@ -117,7 +118,7 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg, ca
     if (r.scanId) { setMsg(`✓ Imported ${file.name} as ${engineLabel(r.engine)}${r.namespaces > 1 ? ` · ${r.namespaces} schemas` : ""}${r.warnings?.length ? ` · ${r.warnings.length} note(s)` : ""}`); onImported(r.scanId); } else setMsg(`Import failed: ${r.error}`);
   }
   function onFile(e: React.ChangeEvent<HTMLInputElement>) { const f = e.target.files?.[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => setFile({ name: f.name, content: String(rd.result ?? "") }); rd.readAsText(f); }
-  async function testSaved(id: string) { setBusy(id); const r = await post("/api/v1/connections/test", { connectionId: id }); setBusy(null); loadConns(); setMsg(r.ok ? `✓ Healthy (${r.latencyMs}ms)` : `Connection failed: ${r.error ?? "unknown"}`); }
+  async function testSaved(id: string) { setBusy(id); const r = await post("/api/v1/connections/test", { connectionId: id }); setBusy(null); loadConns(); setMsg(r.ok ? `✓ Healthy (${r.latencyMs}ms)${transportSuffix(r.transportProfile)}` : `Connection failed: ${r.error ?? "unknown"}`); }
   async function scanSaved(id: string, schemaSelection?: string) { setBusy(id); const r = await post("/api/v1/scans", { projectId, connectionId: id, ...(schemaSelection !== undefined ? { schemaSelection } : {}), ...storePayload() }); setBusy(null); if (r.scanId) { setSavedDiscovery(null); setMsg(`✓ Read-only scan complete · ${r.entities ?? 0} entities`); loadConns(); onImported(r.scanId); } else setMsg(`Scan failed: ${r.error ?? "unknown"}`); }
   async function discoverSaved(c: Conn) {
     if (savedDiscovery?.id === c.id) return setSavedDiscovery(null);
@@ -128,6 +129,13 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg, ca
     const all = (r.namespaces as Namespace[]).map((n) => n.name);
     const current = (c.schemaSelection ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     setSavedDiscovery({ id: c.id, found: r, picked: !current.length || current.includes("*") ? all : all.filter((n) => current.includes(n)) });
+  }
+  async function upgradePostgresTransport(id: string) {
+    setBusy(id);
+    setSavedDiscovery(null);
+    const r = await post("/api/v1/connections", { connectionId: id, sslMode: "verify-full" }, "PATCH");
+    setBusy(null);
+    if (r.connection) { setMsg("Verified TLS profile saved. Retest the connection."); loadConns(); } else setMsg(r.error ?? "Transport profile update failed");
   }
   async function revoke(id: string) { if (!window.confirm("Revoke the stored credentials? Existing scans remain available.")) return; const r = await post("/api/v1/connections", { connectionId: id, action: "revoke" }, "PATCH"); if (r.connection) { setMsg("Credentials revoked"); loadConns(); } else setMsg(r.error ?? "Revoke failed"); }
 
@@ -205,12 +213,13 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg, ca
               {tab === "redis" ? <label className={label}>Logical database (SELECT n)<input value={form.db} onChange={(e) => set("db", e.target.value)} inputMode="numeric" className={input} /></label> : <label className={label}>Database<input value={form.database} onChange={(e) => set("database", e.target.value)} className={input} /></label>}
               <label className={label}>Username{tab === "redis" && " (ACL, optional)"}<input value={form.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" className={input} /></label>
               <label className={label}>Password{tab === "redis" && " (optional)"}<input type="password" value={form.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" className={input} /></label>
-              <label className={label}>TLS<select disabled={countOnly} value={form.sslMode} onChange={(e) => set("sslMode", e.target.value)} className={input}>{tab !== "redis" && <option value="prefer">Prefer (try TLS)</option>}<option value="require">Require TLS</option><option value="disable">Disable</option></select></label>
+              <label className={label}>TLS<select disabled={countOnly} value={form.sslMode} onChange={(e) => { set("sslMode", e.target.value); setDiscovery(null); }} className={input}>{tab === "postgres" ? (countOnly ? <option value="require">Approved pinned TLS</option> : <><option value="verify-full">Verified TLS (certificate + host)</option><option value="disable">Local plaintext (operator-approved)</option></>) : <>{tab !== "redis" && <option value="prefer">Prefer (try TLS)</option>}<option value="require">Require TLS</option><option value="disable">Disable</option></>}</select></label>
               {tab === "redis" && <label className={label}>Keys to sample (100–20,000)<input value={form.maxKeys} onChange={(e) => set("maxKeys", e.target.value)} inputMode="numeric" className={input} /></label>}
               {tab === "redis" && <label className={`${label} sm:col-span-2`}>MATCH pattern (optional)<input value={form.match} onChange={(e) => set("match", e.target.value)} placeholder="* — or narrow it, e.g. session:*" className={`${input} font-mono`} /></label>}
             </div>
 
-            {tab==="postgres"&&canProvisionLive&&<label className="flex items-start gap-2.5 rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3 text-xs leading-5 text-ink"><input type="checkbox" className="mt-1" checked={countOnly} onChange={e=>{setCountOnly(e.target.checked);setDiscovery(null);set("password","");if(e.target.checked)set("sslMode","require");}}/><span><strong className="block">Dedicated Ask Data live-count connection</strong>Save credentials only. A deployment operator must approve the exact store and TLS-pinned source before a strict scan can run. This connection cannot be used for legacy tests, discovery or row sampling.</span></label>}
+            {tab==="postgres"&&canProvisionLive&&<label className="flex items-start gap-2.5 rounded-xl border border-indigo-500/25 bg-indigo-500/5 p-3 text-xs leading-5 text-ink"><input type="checkbox" className="mt-1" checked={countOnly} onChange={e=>{setCountOnly(e.target.checked);setDiscovery(null);set("password","");set("sslMode",e.target.checked?"require":"verify-full");}}/><span><strong className="block">Dedicated Ask Data live-count connection</strong>Save credentials only. A deployment operator must approve the exact store and TLS-pinned source before a strict scan can run. This connection cannot be used for legacy tests, discovery or row sampling.</span></label>}
+            {tab === "postgres" && !countOnly && <p className="text-[11px] leading-5 text-ink-muted">PostgreSQL verifies the server certificate and host against the deployment trust store. TLS failures never fall back to plaintext. Plaintext requires an explicit operator-approved port at 127.0.0.1.</p>}
             {/* schema / database / logical-db picker */}
             <div className="rounded-xl border border-line bg-muted/40 p-4">
               <div className="flex flex-wrap items-center gap-2">
@@ -240,16 +249,18 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg, ca
       <div className="space-y-4">
         {conns.length > 0 && <div className="surface p-5">
           <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 text-sm font-bold text-ink"><Plug size={15} className="text-indigo-500" />Saved connections</h3><span className="text-[11px] text-ink-muted">{conns.length} encrypted</span></div>
-          <div className="mt-3 space-y-2">{conns.map((c) => { const open = savedDiscovery?.id === c.id; return (
+          <div className="mt-3 space-y-2">{conns.map((c) => { const open = savedDiscovery?.id === c.id; const pgArchitecture = c.engine === "postgres" && c.purpose === "architecture"; const profile = c.lastTestResult?.transportProfile; const lastProfile = pgArchitecture && c.status === "healthy" && c.lastTestResult?.ok && c.lastTestedAt && (profile === "verified_tls" || profile === "local_plaintext") ? profile : undefined; return (
             <div key={c.id} className="rounded-xl border border-line bg-muted/50 p-3">
-              <div className="flex items-center gap-2"><EngineIcon engine={c.engine} size={14} /><b className="truncate text-xs text-ink">{c.name}</b><span className={`ml-auto h-2 w-2 shrink-0 rounded-full ${c.status === "healthy" ? "bg-emerald-500" : c.status === "revoked" || c.status === "error" ? "bg-red-500" : "bg-slate-400"}`} title={c.status} /></div>
+              <div className="flex items-center gap-2"><EngineIcon engine={c.engine} size={14} /><b className="truncate text-xs text-ink">{c.name}</b><span className={`ml-auto h-2 w-2 shrink-0 rounded-full ${c.status === "healthy" && (!pgArchitecture || lastProfile === "verified_tls" || lastProfile === "local_plaintext") ? "bg-emerald-500" : c.status === "revoked" || c.status === "error" ? "bg-red-500" : "bg-slate-400"}`} title={pgArchitecture && c.status === "healthy" && !lastProfile ? "Retest transport" : c.status} /></div>
               <div className="mt-1 truncate font-mono text-[10px] text-ink-muted">{c.maskedConnection}</div>
               {c.engine !== "mongodb" && c.schemaSelection && <div className="mt-1 truncate text-[10px] text-ink-muted">scans: <code className="font-mono text-ink">{c.schemaSelection}</code></div>}
+              {pgArchitecture && c.hasCredentials && <p className="mt-2 text-[11px] leading-5 text-ink-muted">{c.sslMode === "disable" ? "Local plaintext policy" : c.sslMode === "verify-full" ? "Verified TLS required" : "Legacy TLS profile · verified TLS now required"}. {lastProfile === "verified_tls" ? "Last test: verified TLS" : lastProfile === "local_plaintext" ? "Last test: approved local plaintext" : "No current transport test; retest."}</p>}
               {c.purpose==="ask_data_count"&&<p className="mt-2 text-[11px] leading-5 font-medium text-indigo-600 dark:text-indigo-300">Live count only · exact operator-approved datastore required</p>}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {c.purpose!=="ask_data_count"&&<button disabled={busy !== null || !c.hasCredentials} onClick={() => testSaved(c.id)} className="rounded-lg bg-elevated px-2 py-1 text-[11px] font-semibold text-ink ring-1 ring-line disabled:opacity-40">{busy === c.id ? "…" : "Test"}</button>}
                 {c.purpose!=="ask_data_count" && c.engine !== "mongodb" && <button disabled={busy !== null || !c.hasCredentials} onClick={() => discoverSaved(c)} className="rounded-lg bg-elevated px-2 py-1 text-[11px] font-semibold text-ink ring-1 ring-line disabled:opacity-40">{namespaceLabel(c.engine) === "schema" ? "Schemas" : "Databases"}</button>}
                 <button disabled={busy !== null || !c.hasCredentials || (c.purpose==="ask_data_count"&&(!canProvisionLive||storeTarget==="auto"||storeTarget==="new"))} onClick={() => scanSaved(c.id)} className="rounded-lg bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white disabled:opacity-40">{c.purpose==="ask_data_count"?"Approved strict scan":"Scan again"}</button>
+                {pgArchitecture && c.hasCredentials && canProvisionLive && c.sslMode !== "verify-full" && <button disabled={busy !== null} onClick={() => upgradePostgresTransport(c.id)} className="rounded-lg bg-elevated px-2 py-1 text-[11px] font-semibold text-ink ring-1 ring-line disabled:opacity-40">Use verified TLS</button>}
                 {c.hasCredentials && (c.purpose!=="ask_data_count"||canProvisionLive) && <button onClick={() => revoke(c.id)} className="ml-auto rounded-lg px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400">Revoke</button>}
               </div>
               {open && savedDiscovery && <div className="mt-2.5 border-t border-line pt-2.5">
@@ -258,7 +269,7 @@ export default function ConnectPanel({ projectId, stores, onImported, setMsg, ca
               </div>}
             </div>); })}</div>
         </div>}
-        <div className="rounded-2xl bg-slate-950 p-5 text-slate-200 ring-1 ring-white/5"><h3 className="flex items-center gap-2 text-sm font-semibold text-white"><LockKeyhole size={15} className="text-indigo-300" /> Connection security</h3><ul className="mt-3 space-y-2 text-[12px] leading-5 text-slate-400">{["Read-only by default; analysis never writes to the source", "AES-256-GCM encrypted credentials, never returned by any API", "SSRF guard blocks metadata/private ranges unless allowlisted", "MongoDB and Redis: shapes only — values are never stored", "Live data preview is masked, bounded and consent-gated"].map((t) => <li key={t} className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-400" />{t}</li>)}</ul></div>
+        <div className="rounded-2xl bg-slate-950 p-5 text-slate-200 ring-1 ring-white/5"><h3 className="flex items-center gap-2 text-sm font-semibold text-white"><LockKeyhole size={15} className="text-indigo-300" /> Connection security</h3><ul className="mt-3 space-y-2 text-[12px] leading-5 text-slate-400">{["Read-only by default; analysis never writes to the source", "AES-256-GCM encrypted credentials, never returned by any API", "Host admission guard checks textual host ranges; deployment egress policy is still required", "MongoDB and Redis: shapes only — values are never stored", "Live data preview is masked, bounded and consent-gated"].map((t) => <li key={t} className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-emerald-400" />{t}</li>)}</ul></div>
         <div className="surface p-5"><h3 className="flex items-center gap-2 text-sm font-bold text-ink"><Save size={15} className="text-emerald-500" /> What happens next</h3><ol className="mt-3 space-y-2 text-[12px] text-ink-muted">{["Validate size, type and host", "Parse / introspect every selected schema into the canonical model", "Run deterministic analysis rules", "Attach the version to its datastore", "Re-check the architecture across all stores"].map((s, i) => <li key={s} className="flex gap-2.5"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-bold text-ink">{i + 1}</span>{s}</li>)}</ol></div>
       </div>
     </div>
