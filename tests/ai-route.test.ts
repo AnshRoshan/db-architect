@@ -5,7 +5,12 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth", () => ({
   requireUser: mocks.requireUser, requireScan: mocks.requireScan,
-  apiError: () => Response.json({ error: "Access denied" }, { status: 403 }),
+  assertUuid: (value: string) => {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+      throw Object.assign(new Error("Invalid fixture UUID"), { status: 400 });
+    }
+  },
+  apiError: (error: { status?: number }) => Response.json({ error: "Request rejected" }, { status: error.status ?? 403 }),
 }));
 vi.mock("@/lib/scan", () => ({ getScanDetail: mocks.getScanDetail }));
 vi.mock("@/lib/project-context", () => ({ loadProjectContext: mocks.loadProjectContext, normalizeFindingRow: mocks.normalizeFindingRow }));
@@ -13,7 +18,12 @@ import { POST } from "../src/app/api/v1/ai/route";
 import { parseSqlDdl } from "../src/lib/dsl";
 import { analyzeModel } from "../src/lib/analysis";
 
-const scope = { projectId: "authorized-project", scanId: "captured-scan", versionId: "captured-version" };
+const scope = {
+  projectId: "abcdef01-0000-4000-a000-000000000001",
+  scanId: "abcdef02-0000-4000-a000-000000000002",
+  versionId: "abcdef03-0000-4000-a000-000000000003",
+};
+const otherId = "abcdef04-0000-4000-a000-000000000004";
 const model = parseSqlDdl("CREATE TABLE scope_fixture (id integer PRIMARY KEY);", "authorized_capture").model;
 const findings = analyzeModel(model).findings;
 const detail = { scan: { id: scope.scanId, projectId: scope.projectId }, version: { id: scope.versionId, scanId: scope.scanId, projectId: scope.projectId, model }, findings };
@@ -60,6 +70,37 @@ describe("AI route evidence and capture scope", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).messages[0].content).toContain("scope_fixture");
   });
 
+  it("canonicalizes uppercase valid UUIDs for both scanId-only and explicit capture clients", async () => {
+    for (const body of [
+      { scanId: scope.scanId.toUpperCase() },
+      { projectId: scope.projectId.toUpperCase(), scanId: scope.scanId.toUpperCase(), versionId: scope.versionId.toUpperCase() },
+    ]) {
+      const r = await POST(request(body));
+      expect(r.status).toBe(200);
+      expect(await r.json()).toMatchObject({ scope, evidenceStatus: "rule-grounded", grounded: true });
+    }
+    expect(mocks.requireScan).toHaveBeenNthCalledWith(1, scope.scanId, "read");
+    expect(mocks.requireScan).toHaveBeenNthCalledWith(2, scope.scanId, "read");
+    expect(mocks.getScanDetail).toHaveBeenNthCalledWith(1, scope.scanId);
+    expect(mocks.getScanDetail).toHaveBeenNthCalledWith(2, scope.scanId);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects malformed optional IDs and scan IDs without invoking provider or capture reads", async () => {
+    enableProvider();
+    for (const bad of [
+      { scanId: "not-a-uuid" }, { scanId: "" }, { scanId: null }, { scanId: [scope.scanId] },
+      { projectId: "not-a-uuid" }, { projectId: null }, { projectId: { id: scope.projectId } },
+      { versionId: "not-a-uuid" }, { versionId: null }, { versionId: [scope.versionId] },
+    ]) {
+      expect((await POST(request({ ...scope, ...bad }))).status).toBe(400);
+    }
+    expect(mocks.requireScan).not.toHaveBeenCalled();
+    expect(mocks.getScanDetail).not.toHaveBeenCalled();
+    expect(mocks.loadProjectContext).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("reports the actual builtin fallback if the configured provider fails", async () => {
     enableProvider();
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
@@ -71,7 +112,7 @@ describe("AI route evidence and capture scope", () => {
 
   it("rejects a mismatched requested project before reading the capture", async () => {
     enableProvider();
-    expect((await POST(request({ ...scope, projectId: "other" }))).status).toBe(404);
+    expect((await POST(request({ ...scope, projectId: otherId }))).status).toBe(404);
     expect(mocks.getScanDetail).not.toHaveBeenCalled();
     expect(mocks.loadProjectContext).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -79,16 +120,20 @@ describe("AI route evidence and capture scope", () => {
 
   it("rejects stale requested version and mismatched scan/version records before provider", async () => {
     enableProvider();
-    expect((await POST(request({ ...scope, versionId: "stale" }))).status).toBe(404);
+    expect((await POST(request({ ...scope, versionId: otherId }))).status).toBe(404);
     for (const mismatched of [
-      { ...detail, scan: { ...detail.scan, id: "other" } },
-      { ...detail, scan: { ...detail.scan, projectId: "other" } },
-      { ...detail, version: { ...detail.version, scanId: "other" } },
-      { ...detail, version: { ...detail.version, projectId: "other" } },
+      { ...detail, scan: { ...detail.scan, id: otherId } },
+      { ...detail, scan: { ...detail.scan, projectId: otherId } },
+      { ...detail, version: { ...detail.version, scanId: otherId } },
+      { ...detail, version: { ...detail.version, projectId: otherId } },
+      { ...detail, version: { ...detail.version, id: "" } },
     ]) {
       mocks.getScanDetail.mockResolvedValueOnce(mismatched);
       expect((await POST(request())).status).toBe(404);
     }
+    // Legacy scanId-only callers must also receive a real version identity.
+    mocks.getScanDetail.mockResolvedValueOnce({ ...detail, version: { ...detail.version, id: "" } });
+    expect((await POST(request({ scanId: scope.scanId }))).status).toBe(404);
     expect(mocks.loadProjectContext).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
