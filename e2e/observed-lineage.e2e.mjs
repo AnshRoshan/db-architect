@@ -35,7 +35,7 @@ const events=(database,output="sales.orders")=>[
   declared("START","2026-01-01T02:00:00Z",{inputs:[ref(database+".raw.orders")]}),
   declared("COMPLETE","2026-01-01T02:02:00Z",{outputs:[ref(database+"."+output)]})
 ];
-const ddl=output=>`CREATE SCHEMA raw; CREATE SCHEMA sales; CREATE TABLE raw.orders(id integer PRIMARY KEY); CREATE TABLE sales.${output}(id integer PRIMARY KEY);`;
+const ddl=output=>`CREATE SCHEMA raw;\nCREATE SCHEMA sales;\nCREATE TABLE raw.orders(id integer PRIMARY KEY);\nCREATE TABLE sales.${output}(id integer PRIMARY KEY);`;
 const status=(name)=>{checks.push(name);console.log("PASS "+name);};
 const deniedApi=(method,pathname)=>!((method==="GET"&&(/^\/api\/v1\/(auth|projects|dashboard|scans\/[^/]+)$/.test(pathname)))||
   (method==="POST"&&/^\/api\/v1\/(auth|projects|import)$/.test(pathname)));
@@ -106,8 +106,17 @@ try{
   const b=await api("/api/v1/import",{projectId:p.id,filename:"lineage_after.sql",engine:"postgres",database:"shop",dataStoreId:a.dataStoreId,label:"Lineage after",content:ddl("renewed_orders")});
   const da=await api(`/api/v1/scans/${a.scanId}`),db=await api(`/api/v1/scans/${b.scanId}`);
   assert.ok(da.captureManifest?.status==="ready"&&db.captureManifest?.status==="ready");assert.equal(da.version.model.database,"shop");assert.equal(db.version.model.database,"shop");
+  // The real importer must have captured both declared objects before the
+  // evidence reader is tested. A ready receipt can legitimately be partial.
+  for(const [detail,output] of [[da,"orders"],[db,"renewed_orders"]]){
+    const entities=detail.version.model.entities;
+    assert.deepEqual(entities.map(e=>e.name).sort(),["raw.orders",`sales.${output}`]);
+    assert.ok(entities.every(e=>e.kind==="table"&&/^[a-f0-9]{16}$/.test(e.id)));
+    assert.ok(["raw","sales"].every(ns=>detail.version.model.namespaces.includes(ns)));
+  }
   await page.reload();await show(project);await project.selectOption(p.id);await show(version);await selectCapture(a.scanId,da);
-  await importFile(events(da.version.model.database));await show(report);await show(report.getByText("2 direct links",{exact:true}));
+  await importFile(events(da.version.model.database));await show(report);
+  assert.equal(await report.locator("p > b").first().innerText(),"2 direct links","Exact captured object binding must produce two direct links");
   const result=await exportReport(da,2);assert.deepEqual(result.runs[0].edges.map(e=>[e.direction,e.name]),[["input","raw.orders"],["output","sales.orders"]]);
   assert.equal(result.runs[0].status,"complete");for(const edge of result.runs[0].edges){const entity=da.version.model.entities.find(e=>e.name===edge.name);assert.ok(entity);assert.equal(edge.entityId,entity.id);}
   assert.doesNotMatch(await panel.innerText(),new RegExp(`${hidden}|${namespace}|12345678-1234|example\\.invalid`));
