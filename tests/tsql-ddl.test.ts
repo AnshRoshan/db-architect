@@ -130,6 +130,16 @@ describe("offline T-SQL local CLI", () => {
     model.sourceMetadata.importedAt = golden.sourceMetadata.importedAt;
     expect(model).toEqual(golden);
   }, 15_000);
+  it.each([
+    ["C1 control", "\u0085"],
+    ["bidi override", "\u202e"],
+    ["bidi isolate", "\u2066"],
+  ])("refuses a database label containing a %s without emitting the label or a partial model", (_kind, control) => {
+    const result = run(["--file", file, "--database", `synthetic${control}label`]);
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(JSON.parse(result.stderr)).toEqual({ error: "invalid_identifier" });
+  }, 15_000);
   it("refuses malformed/unsupported/unreadable and binary inputs without emitting source or paths", () => {
     const dir = mkdtempSync(join(tmpdir(), "tsql-fixture-"));
     try {

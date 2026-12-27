@@ -22,6 +22,10 @@ export class TsqlImportError extends Error {
   constructor(readonly code: TsqlErrorCode) { super(code); this.name = "TsqlImportError"; }
 }
 const fail = (code: TsqlErrorCode): never => { throw new TsqlImportError(code); };
+function checkedIdentifierText(text: string): string {
+  if (!text.trim() || text.length > 128 || /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(text)) return fail("invalid_identifier");
+  return text;
+}
 const cmp = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const fold = (s: string) => s.toLowerCase();
 // Frame the identity tuple before using the canonical ID helper: quoted names
@@ -132,8 +136,7 @@ class Parser {
     const t = this.rawToken();
     if (t.kind === "double" && !this.quotedIdentifiers) return fail("quoted_identifier_mode_required");
     if (t.kind !== "bracket" && t.kind !== "double" && (t.kind !== "word" || reserved.has(t.text.toUpperCase()))) return fail("invalid_identifier");
-    if (!t.text.trim() || t.text.length > 128 || /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(t.text)) return fail("invalid_identifier");
-    return t.text;
+    return checkedIdentifierText(t.text);
   }
   qualified(): Qualified {
     const namespace = this.identifier();
@@ -327,8 +330,7 @@ function sameOrdered(a: string[], b: string[]) { return a.length === b.length &&
 function sameSet(a: string[], b: string[]) { return a.length === b.length && a.every(x => b.includes(x)); }
 
 export function parseTsqlDdl(source: string, options: { database?: string; importedAt?: Date } = {}): TsqlSchemaModel {
-  const database = options.database ?? "imported_db";
-  if (!database.trim() || database.length > 128 || /[\u0000-\u001f\u007f]/.test(database)) fail("invalid_identifier");
+  const database = checkedIdentifierText(options.database ?? "imported_db");
   const tables = new Map<string, Table>(), foldedTables = new Map<string, Table>();
   const namespaces = new Map<string, { name: string; declared: boolean; owner?: string }>();
   const ensureNamespace = (name: string, declared = false, owner?: string) => {
