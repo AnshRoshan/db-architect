@@ -1,0 +1,203 @@
+{
+  "schemaModelVersion": "1.0.0",
+  "database": "synthetic",
+  "engine": "sqlserver",
+  "version": null,
+  "namespaces": [
+    "Sales.Data"
+  ],
+  "catalog": {
+    "namespaces": [
+      {
+        "name": "Sales.Data",
+        "owner": "owner",
+        "tables": 2,
+        "views": 0
+      }
+    ]
+  },
+  "entities": [
+    {
+      "id": "94ecf88472f24bbe",
+      "name": "[Sales.Data].[Account]]Ledger]",
+      "namespace": "Sales.Data",
+      "shortName": "Account]Ledger",
+      "kind": "table",
+      "engine": "sqlserver",
+      "fields": [
+        {
+          "id": "58f8b854924578e2",
+          "name": "Tenant ID",
+          "type": "int",
+          "nullable": false,
+          "isPrimaryKey": true,
+          "isUnique": false
+        },
+        {
+          "id": "be3310fa7619b704",
+          "name": "Account.ID",
+          "type": "bigint",
+          "nullable": false,
+          "identity": "IDENTITY(100,2)",
+          "isPrimaryKey": true,
+          "isUnique": false
+        },
+        {
+          "id": "d19af2c5e874b57e",
+          "name": "Display Name",
+          "type": "nvarchar(120)",
+          "nullable": true,
+          "defaultValue": "N'comma, semicolon; and ''quote'''",
+          "isPrimaryKey": false,
+          "isUnique": false
+        }
+      ],
+      "constraints": [
+        {
+          "id": "9bbb2d7edea3fed5",
+          "name": "PK Account",
+          "kind": "primary_key",
+          "columns": [
+            "Tenant ID",
+            "Account.ID"
+          ]
+        }
+      ],
+      "indexes": [],
+      "metadata": {
+        "sqlServerKeyClustering": [
+          {
+            "name": "PK Account",
+            "mode": "CLUSTERED"
+          }
+        ]
+      }
+    },
+    {
+      "id": "36e80b6858152590",
+      "name": "[Sales.Data].[Order]",
+      "namespace": "Sales.Data",
+      "shortName": "Order",
+      "kind": "table",
+      "engine": "sqlserver",
+      "fields": [
+        {
+          "id": "fbdf8cc4e960bc67",
+          "name": "Tenant ID",
+          "type": "int",
+          "nullable": false,
+          "isPrimaryKey": true,
+          "isUnique": false
+        },
+        {
+          "id": "c90bc86fc4d8dfd1",
+          "name": "Account.ID",
+          "type": "bigint",
+          "nullable": true,
+          "isPrimaryKey": false,
+          "isUnique": false
+        },
+        {
+          "id": "3bcb3a75509b9834",
+          "name": "Sequence",
+          "type": "int",
+          "nullable": false,
+          "isPrimaryKey": true,
+          "isUnique": false
+        },
+        {
+          "id": "d5212e151a2830fe",
+          "name": "Amount",
+          "type": "decimal(12,2)",
+          "nullable": false,
+          "defaultValue": "0",
+          "isPrimaryKey": false,
+          "isUnique": false
+        }
+      ],
+      "constraints": [
+        {
+          "id": "0bed53f932f0957b",
+          "name": "FK Order Account",
+          "kind": "foreign_key",
+          "columns": [
+            "Tenant ID",
+            "Account.ID"
+          ],
+          "referencedEntity": "[Sales.Data].[Account]]Ledger]",
+          "referencedColumns": [
+            "Tenant ID",
+            "Account.ID"
+          ],
+          "onDelete": "NO ACTION",
+          "onUpdate": "CASCADE"
+        },
+        {
+          "id": "1e336fff310e69b5",
+          "name": "PK Order",
+          "kind": "primary_key",
+          "columns": [
+            "Tenant ID",
+            "Sequence"
+          ]
+        }
+      ],
+      "indexes": [
+        {
+          "id": "6769da40da2f581a",
+          "name": "IX Order Account",
+          "columns": [
+            "Tenant ID",
+            "Account.ID"
+          ],
+          "sortOrders": [
+            "ASC",
+            "DESC"
+          ],
+          "unique": false,
+          "method": "nonclustered",
+          "includeColumns": [
+            "Amount"
+          ]
+        }
+      ],
+      "metadata": {
+        "sqlServerKeyClustering": []
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "id": "8360367ae52e63f4",
+      "name": "FK Order Account",
+      "fromEntity": "[Sales.Data].[Order]",
+      "fromColumns": [
+        "Tenant ID",
+        "Account.ID"
+      ],
+      "toEntity": "[Sales.Data].[Account]]Ledger]",
+      "toColumns": [
+        "Tenant ID",
+        "Account.ID"
+      ],
+      "cardinality": "one-to-many",
+      "optionality": "optional",
+      "provenance": "explicit",
+      "constraintName": "FK Order Account",
+      "confidence": 1
+    }
+  ],
+  "dependencies": [],
+  "warnings": [
+    "Offline SQL Server subset: server collation, catalog completeness, and session defaults are unknown. Names match exactly; case-only ambiguity is refused."
+  ],
+  "sourceMetadata": {
+    "source": "sql-ddl:sqlserver:offline",
+    "importedAt": "2026-01-01T00:00:00.000Z",
+    "sampleSize": null,
+    "limitations": [
+      "Only supplied supported table, schema, key and index declarations are modeled; no database connection, execution or migration support.",
+      "Database name is a caller label. Defaults are literal only; no collation inference, foreign data access or runtime evidence."
+    ]
+  }
+}
