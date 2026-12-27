@@ -10,6 +10,11 @@ on:
       - 'e2e/request-admission.e2e.mjs'
       - 'e2e/observed-lineage.e2e.mjs'
       - 'e2e/project-catalog.browser.mjs'
+      - 'e2e/workload-windows.e2e.mjs'
+      - 'src/components/views/workload-view.tsx'
+      - 'src/components/views/workload-aggregate-view.tsx'
+      - 'src/lib/workload-aggregate.ts'
+      - 'examples/workload-windows/**'
       - 'src/components/views/catalog-view.tsx'
       - 'src/lib/project-catalog.ts'
       - 'src/components/app-shell/use-workspace-scope.ts'
@@ -73,7 +78,7 @@ jobs:
           DATABASE_URL: postgresql://build:build@127.0.0.1:1/build
           DB_ARCHITECT_SECRET: disposable-build-only
           NEXT_TELEMETRY_DISABLED: '1'
-      - name: Verify browser version and run disposable request-admission, observed-lineage and catalog E2E
+      - name: Verify browser version and run disposable request-admission, observed-lineage, catalog and workload-window E2E
         # The standard Ubuntu 24.04 GitHub runner includes PostgreSQL 16 tools.
         # The existing harness initdb's its own temporary loopback cluster and
         # removes it; never start/connect to the runner's packaged PG service.
@@ -124,5 +129,5 @@ jobs:
               OBSERVED_LINEAGE_PG_ROOT: pgRoot, CHROMIUM_EXECUTABLE: executable },
             stdio: 'inherit', timeout: 300000
           });
-          assert.equal(lineage.status, 0, 'Disposable observed-lineage or catalog browser E2E failed');
+          assert.equal(lineage.status, 0, 'Disposable observed-lineage, catalog or workload-window browser E2E failed');
           NODE

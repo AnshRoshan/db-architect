@@ -12,6 +12,7 @@ import path from "node:path";
 import { once } from "node:events";
 import { chromium } from "playwright";
 import { runCatalogBrowserScenarios } from "./project-catalog.browser.mjs";
+import { runWorkloadWindowsBrowserScenarios } from "./workload-windows.e2e.mjs";
 
 const pgRoot=process.env.OBSERVED_LINEAGE_PG_ROOT;
 assert.ok(pgRoot&&existsSync(path.join(pgRoot,"bin","initdb"))&&existsSync(path.join(pgRoot,"bin","pg_ctl")),"Use an isolated local PostgreSQL installation, not an existing database");
@@ -156,7 +157,8 @@ try{
   status("non-PostgreSQL capture does not expose observed lineage panel");
   assert.deepEqual(localRequests,[],"No API requests are permitted during local file review/export");assert.deepEqual(unexpected,[]);assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
   await context.close();console.log(`PASS observed lineage disposable production browser (${checks.length} focused scenarios); no source DB/provider calls, external traffic or retained raw evidence.`);
-  await runCatalogBrowserScenarios(browser,base);await browser.close();browser=null;
+  await runCatalogBrowserScenarios(browser,base);
+  await runWorkloadWindowsBrowserScenarios(browser,base);await browser.close();browser=null;
 } finally {
   await browser?.close();
   if(app&&app.exitCode===null){const exited=once(app,"exit");app.kill("SIGTERM");await exited.catch(()=>undefined);}
