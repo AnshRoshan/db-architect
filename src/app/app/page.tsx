@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowRightLeft, Workflow, Compass, ListChecks, Bot, Cable, CheckCircle2, ChevronDown, Database, FileDiff, FileText, FolderKanban, GitCompareArrows, Gauge, FlaskConical, History, LayoutDashboard, Loader2, LogOut, Menu, MessageSquare, Network, Plus, ScanSearch, Settings2, ShieldCheck, Sparkles, TableProperties, Wand2, X, XCircle } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import AuthScreen from "@/components/auth-screen";
+import CatalogView from "@/components/views/catalog-view";
+import { storePlans, type CatalogTarget } from "@/lib/project-catalog";
 import ExplorerView from "@/components/views/explorer-view";
 import AnalysisView from "@/components/views/analysis-view";
 import AssistantView from "@/components/views/assistant-view";
@@ -43,10 +45,10 @@ import { FIXTURE_ECOMMERCE_SQL, FIXTURE_SAAS_YAML, FIXTURE_MONGO_JSON, FIXTURE_M
 
 import { normFinding, type ModelT, type ScanRow } from "@/components/views/types";
 
-const NAV = ["Dashboard", "Architecture", "Connect", "Explorer", "Diagram", "Analysis", "Workload Plans", "Quality Evidence", "Ask Data", "Redesign", "Transform", "Advisor", "Diff & Migrate", "AI Handoff", "Reports", "AI Assistant", "History", "Roadmap", "Settings"] as const;
+const NAV = ["Dashboard", "Architecture", "Connect", "Catalog", "Explorer", "Diagram", "Analysis", "Workload Plans", "Quality Evidence", "Ask Data", "Redesign", "Transform", "Advisor", "Diff & Migrate", "AI Handoff", "Reports", "AI Assistant", "History", "Roadmap", "Settings"] as const;
 type View = (typeof NAV)[number];
 const viewSlug = (v: string) => v.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
-const NAV_ICONS: Record<View, typeof LayoutDashboard> = { Dashboard: LayoutDashboard, Architecture: Workflow, Connect: Cable, Explorer: TableProperties, Diagram: Network, Analysis: ScanSearch, "Workload Plans":Gauge, "Quality Evidence":FlaskConical, "Ask Data": MessageSquare, Redesign: Wand2, Transform: ArrowRightLeft, Advisor: Compass, "Diff & Migrate": FileDiff, "AI Handoff": Sparkles, Reports: FileText, "AI Assistant": Bot, History, Roadmap: ListChecks, Settings: Settings2 };
+const NAV_ICONS: Record<View, typeof LayoutDashboard> = { Dashboard: LayoutDashboard, Architecture: Workflow, Connect: Cable, Catalog: FolderKanban, Explorer: TableProperties, Diagram: Network, Analysis: ScanSearch, "Workload Plans":Gauge, "Quality Evidence":FlaskConical, "Ask Data": MessageSquare, Redesign: Wand2, Transform: ArrowRightLeft, Advisor: Compass, "Diff & Migrate": FileDiff, "AI Handoff": Sparkles, Reports: FileText, "AI Assistant": Bot, History, Roadmap: ListChecks, Settings: Settings2 };
 const SEV_COLOR: Record<string, string> = { critical: "bg-red-600", high: "bg-orange-500", medium: "bg-amber-500", low: "bg-sky-600", info: "bg-muted0" };
 
 /* ── authenticated application shell ───────────────────── */
@@ -75,7 +77,7 @@ export default function DBArchitect() {
   const [transformTarget, setTransformTarget] = useState<string | undefined>(undefined);
   const [handoffDraft, setHandoffDraft] = useState<{ brief?: string; targetEngine?: string }>({});
   const { projects, project, projectId, dash, scans, choice, row, detail, scanId, captureState, captureKey, projectsPhase, dashboardPhase,
-    selectProject, selectCapture, addProject, reload, loadProjects, reset: resetScope, isCurrentProject, isCurrentCapture } = useWorkspaceScope(auth === "ready" ? user?.id ?? null : null);
+    selectProject, selectCapture, addProject, reload, loadProjects, reset: resetScope, isCurrentProject, isCurrentCapture, isCurrentDashboard } = useWorkspaceScope(auth === "ready" ? user?.id ?? null : null);
   const model = detail?.version?.model ?? null;
   const findings = useMemo(() => (detail?.findings ?? []).map(normFinding), [detail?.findings]);
   const links = useMemo(()=>findingEntityLinks(model,findings),[model,findings]);
@@ -215,6 +217,17 @@ export default function DBArchitect() {
     setIntent({scope:captureKey,kind:"entity",id:target.entityId,tab,serial:++sequence.current});
     setView("Explorer");window.history.replaceState(null,"","#explorer");setMobileNav(false);
   }
+  function openCatalogEntity(target: CatalogTarget) {
+    if (!dash || !isCurrentDashboard(dash)) return;
+    const plan = storePlans(projectId, dash).find(p => p.store.id === target.storeId);
+    if (!target.entityId || !plan?.row || plan.key !== target.key || plan.row.id !== target.scanId ||
+        plan.newerAttempt || plan.engineChanged || !changeCapture(target.scanId)) {
+      notify("This catalog selection is no longer current. Refresh its scope.", "error");
+      return;
+    }
+    setIntent({ scope: target.key, kind: "entity", id: target.entityId, tab: "fields", serial: ++sequence.current });
+    setView("Explorer"); window.history.replaceState(null, "", "#explorer"); setMobileNav(false);
+  }
   function startReview(id:string) {
     const target=reviewTarget(findings,links,id);
     if(!captureKey || !isCurrentCapture(captureKey) || !target || !impactScope) { notify("Select an exact capture with available dependency evidence to start a guide.","error");return; }
@@ -248,7 +261,7 @@ export default function DBArchitect() {
     row?.storeEngine && row.storeEngine !== row.engine && detail ? `Historical ${engineLabel(row.engine)} capture; the datastore is currently ${engineLabel(row.storeEngine)}. Features requiring the current datastore engine remain unavailable.` : null;
   const NAV_SECTIONS: NavSection[] = [
     { title: "Overview", ids: ["Dashboard", "Architecture", "Connect"] },
-    { title: "Understand", ids: ["Explorer", "Diagram", "Analysis", "Workload Plans", "Quality Evidence", "Ask Data"] },
+    { title: "Understand", ids: ["Catalog", "Explorer", "Diagram", "Analysis", "Workload Plans", "Quality Evidence", "Ask Data"] },
     { title: "Decide", ids: ["Redesign", "Transform", "Advisor", "Diff & Migrate"] },
     { title: "Share", ids: ["AI Handoff", "Reports", "AI Assistant", "History"] },
     { title: "Workspace", ids: ["Roadmap", "Settings"] },
@@ -310,6 +323,9 @@ export default function DBArchitect() {
           {view === "Dashboard" && <DashboardView key={projectId} dash={dash} scans={scans} findings={findings} model={model} selected={detail && row ? { ...row, stats: detail.scan.stats ?? row.stats } : null} captureState={captureState} dashboardPhase={dashboardPhase} go={go} projectId={projectId} reload={reload} setMsg={setMsg} canWrite={canWrite} onOpenFinding={openFinding} guideTarget={activeReview?.target??nextTarget} canGuide={!!impactScope} guidedReview={activeReview} demoAccount={user?.email==="demo@dbarchitect.local"} onStartReview={startReview} onResumeReview={resumeReview} />}
           {view === "Architecture" && <ArchitectureView key={projectId} projectId={projectId} canWrite={canWrite} canAdmin={project?.role === "owner" || project?.role === "admin"} onOpenScan={(sid, v) => go(v, sid)} onConnect={() => go("Connect")} onChanged={reload} notify={notify} />}
           {view === "Connect" && (!canWrite ? <EmptyState title="Read-only workspace role" hint="Viewers can explore schemas, diagrams and reports. Ask an admin for developer access to import or scan." /> : <ConnectPanel key={projectId} canProvisionLive={(project?.role==="owner"||project?.role==="admin")&&user?.email!=="demo@dbarchitect.local"} projectId={projectId} stores={dash?.stores ?? []} onImported={(sid) => { reload(); go("Explorer", sid); }} setMsg={setMsg} />)}
+          {view === "Catalog" && (dash && projectsPhase === "ready" && dashboardPhase === "ready"
+            ? <CatalogView key={JSON.stringify([user?.id,projectId,project?.role,choice])} projectId={projectId} dashboard={dash} initialStore={row?.dataStoreId??null} onOpen={openCatalogEntity} />
+            : <EmptyState title="Catalog scope unavailable" hint="Refresh the project to load its current authorized captures. No previous inventory is shown." />)}
           {view === "Explorer" && <ExplorerView key={`${explorerKey}:${exactIntent?.kind==="entity"?exactIntent.serial:"default"}`} model={askDetail?.version?.model??null} findings={askDetail?findings:[]} impactScope={impactScope} captureManifest={askDetail?.captureManifest??null} captureSelection={captureReceiptSelection} onOpenDiagram={() => go("Diagram")} onOpenAnalysis={() => go("Analysis")} initialEntityId={exactIntent?.kind==="entity"?exactIntent.id:undefined} initialTab={exactIntent?.kind==="entity"?exactIntent.tab:undefined} onOpenFinding={openFinding} guideEntityId={activeReview?.findingRead?activeReview.target.entityId:undefined} impactAcknowledged={activeReview?.impactRead} onAcknowledgeImpact={id=>advanceReview("impact",id)} />}
           {view === "Redesign" && <RedesignView key={projectId} projectId={projectId} canWrite={canWrite} onOpenScan={(sid, v) => { reload(); go(v, sid); }} onOpenHandoff={(brief, targetEngine) => { setHandoffDraft({ brief, targetEngine }); go("AI Handoff"); }} onTransform={(target) => { setTransformTarget(target); go("Transform"); }} onChanged={reload} notify={notify} />}
           {view === "Transform" && <TransformStudio key={selectedKey} scanId={scanId} projectId={projectId} canWrite={canWrite} model={model} initialTarget={transformTarget} onOpenScan={(sid) => { reload(); go("Diagram", sid); }} notify={notify} />}
@@ -339,6 +355,7 @@ export default function DBArchitect() {
 
 function viewSubtitle(view: View, model: ModelT | null, label?: string) {
   if (view === "Dashboard") return "Workspace health, recent scans and the next useful action.";
+  if (view === "Catalog") return "Search captured metadata across selected project datastores. Each result retains its exact source version.";
   if (view === "Architecture") return "Every datastore in the system, the schemas inside each one, and what crosses between them.";
   if (view === "Workload Plans") return "Inspect a local PostgreSQL EXPLAIN JSON artifact, bind captured objects and review bounded plan signals.";
   if (view === "Quality Evidence") return "Review paired local dbt artifacts and reported test statuses against exact captured objects.";
