@@ -1,0 +1,24 @@
+{
+  "format": "db-architect.pg-stat-database-window",
+  "version": 1,
+  "source": "pg_stat_database",
+  "database_oid": 4242,
+  "start": {
+    "at": "2026-01-02T11:00:00Z",
+    "stats_reset": "2026-01-01T00:00:00.123456Z",
+    "counters": {
+      "xact_commit": "9007199254740997",
+      "blks_read": "22",
+      "deadlocks": "0"
+    }
+  },
+  "end": {
+    "at": "2026-01-02T12:00:00Z",
+    "stats_reset": "2026-01-01T00:00:00.123456Z",
+    "counters": {
+      "xact_commit": "9007199254741000",
+      "blks_read": "22",
+      "deadlocks": "1"
+    }
+  }
+}

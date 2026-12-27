@@ -5,6 +5,7 @@ import { Activity, AlertTriangle, ArrowDownToLine, ArrowRight, Braces, Database,
 import { Card, CardHeader, Chip, EngineChip } from "@/components/ui";
 import { analyzeWorkloadPlan, PLAN_MAX_BYTES, PLAN_MAX_DEPTH, PLAN_MAX_NODES, serializeWorkloadSummary, syntheticWorkloadPlan, WorkloadPlanError, type Binding, type OperatorGroup, type PlanNode, type PlanReport, type PlanSignal, type WorkloadScope } from "@/lib/workload-plan";
 import { compareWorkloadPlans, importedInScope } from "@/lib/workload-comparison";
+import WorkloadAggregateView from "./workload-aggregate-view";
 import WorkloadComparisonView from "./workload-comparison";
 import type { ModelT } from "./types";
 
@@ -240,5 +241,6 @@ export default function WorkloadView({model,scope,onConnect,onAnalysis}:{model:M
         <p className="mt-4 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-5 text-ink-muted">An estimate is not a measured result. A reported actual does not establish verified origin, workload frequency, causal bottlenecks or an index recommendation.</p>
       </Card>
     </div>}
+    {activeScope && <WorkloadAggregateView key={key} scopeKey={key}/>}
   </div>;
 }

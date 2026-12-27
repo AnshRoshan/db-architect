@@ -31,6 +31,8 @@ After importing Plan A, choose **Compare a second plan** to import Plan B under 
 
 All raw input is read once into a transient browser variable and discarded following parsing. The parser constructs a new bounded structural projection; it never retains arbitrary raw fields, query strings, unrecognized labels or input identifiers. No fetch, API endpoint, credential access, provider invocation, localStorage/sessionStorage, persisted result, server log, analytics event, or auto-upload is used by this view. Explicit sanitized summary download is the only export.
 
+For database-wide counters rather than individual plans, see [Compare database activity windows](./WORKLOAD_WINDOWS.md).
+
 ## Later work
 
 Sanitized pg_stat_statements aggregates/time windows, verified capture provenance, MySQL slow logs, MongoDB explain/profiler, catalog/lineage and governed quality profiling require dedicated parsers and evidence provenance. Persisted workload-derived findings need source identity, retention/permissions, capture consent, time windows and verified metrics before upgrading evidence. Keep plan advising separate from migration execution and the default-off count pilot.
