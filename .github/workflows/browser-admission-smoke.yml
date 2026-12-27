@@ -8,6 +8,12 @@ on:
       - 'package.json'
       - 'bun.lock'
       - 'e2e/request-admission.e2e.mjs'
+      - 'e2e/observed-lineage.e2e.mjs'
+      - 'src/components/views/explorer-view.tsx'
+      - 'src/components/views/observed-lineage-view.tsx'
+      - 'src/lib/openlineage-evidence.ts'
+      - 'src/lib/capture-manifest-contract.ts'
+      - 'src/lib/capture-manifest.ts'
       - 'src/proxy.ts'
       - 'src/lib/auth.ts'
       - 'src/lib/request-admission.ts'
@@ -63,7 +69,7 @@ jobs:
           DATABASE_URL: postgresql://build:build@127.0.0.1:1/build
           DB_ARCHITECT_SECRET: disposable-build-only
           NEXT_TELEMETRY_DISABLED: '1'
-      - name: Verify browser version and run existing disposable request-admission E2E
+      - name: Verify browser version and run disposable request-admission and observed-lineage E2E
         # The standard Ubuntu 24.04 GitHub runner includes PostgreSQL 16 tools.
         # The existing harness initdb's its own temporary loopback cluster and
         # removes it; never start/connect to the runner's packaged PG service.
@@ -109,4 +115,10 @@ jobs:
             stdio: 'inherit', timeout: 300000
           });
           assert.equal(result.status, 0, 'Disposable browser E2E failed');
+          const lineage = spawnSync(process.execPath, ['e2e/observed-lineage.e2e.mjs'], {
+            env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: 'C.UTF-8',
+              OBSERVED_LINEAGE_PG_ROOT: pgRoot, CHROMIUM_EXECUTABLE: executable },
+            stdio: 'inherit', timeout: 300000
+          });
+          assert.equal(lineage.status, 0, 'Disposable observed-lineage browser E2E failed');
           NODE
