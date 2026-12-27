@@ -10,6 +10,7 @@ import DependencyImpactView from "./dependency-impact-view";
 import type { ImpactScope } from "@/lib/dependency-impact";
 import type { CaptureManifest, CaptureSelection } from "@/lib/capture-manifest-contract";
 import CaptureReceiptView from "./capture-receipt-view";
+import ObservedLineageView from "./observed-lineage-view";
 import { findingEntityLinks, uniqueEntityById, uniqueEntityByName } from "@/lib/review-navigation";
 
 type Tab = "fields" | "indexes" | "constraints" | "relationships" | "impact" | "findings";
@@ -82,6 +83,7 @@ export default function ExplorerView({ model, findings, impactScope = null, capt
       </Card>
 
       <CaptureReceiptView manifest={captureManifest} selection={captureSelection} />
+      <ObservedLineageView model={model} manifest={captureManifest} selection={captureSelection} />
 
       {(requestedUnavailable || linkNotice) && <p role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-ink">{requestedUnavailable ? "The requested exact captured entity is unavailable; choose an entity manually." : linkNotice}</p>}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">

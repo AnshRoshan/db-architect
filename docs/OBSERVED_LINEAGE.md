@@ -1,0 +1,15 @@
+# Inspect reported job inputs and outputs
+
+Open **Explorer → Observed lineage evidence** under a selected PostgreSQL capture receipt. Enter the **exact external dataset namespace** and confirm that it identifies the selected datastore. Choose a local UTF-8 JSON array of OpenLineage RunEvents. Files are not uploaded: there is no collector, provider call or source database connection. Changing capture, receipt or workspace clears the evidence. Downloading the summary is optional.
+
+## Supported subset
+
+This is a projection of the [OpenLineage 1-0-5 schema](https://openlineage.io/spec/1-0-5/OpenLineage.json) and the documented [START / COMPLETE example](https://openlineage.io/getting-started/), not a general OpenLineage validator. Static JobEvent/DatasetEvent, unrelated versions, JSONL, malformed identifiers and duplicate JSON keys are not supported. Only known-offset timestamps up to millisecond precision are accepted and normalized to UTC. Event times and producer identifiers are self-reported; neither authenticates a source.
+
+An exact run UUID groups events, including optional RUNNING records. A single START and COMPLETE must strictly surround any RUNNING record in normalized time, with consistent job and producer. A RUNNING timestamp tied to either boundary is ambiguous and withholds links; a START and COMPLETE at the same millisecond without RUNNING is accepted as a self-reported pair, not as proof of elapsed time or ordering. Input/output declarations may be supplied at different times. Equal projected events are counted once, even if ignored facets differ. Missing lifecycle transitions, contradicted metadata and unsupported transitions withhold links; absent inputs or outputs are unknown. Earlier-than-capture observations may be stale, later timestamps do not establish freshness, and the app's receipt records processing, not source observation.
+
+Each link means only **captured object → reported run** (input) or **reported run → captured object** (output). No transitive traversal, Cartesian input/output links, actual row movement, column dependencies or declared foreign keys are inferred. An object must match the confirmed external namespace and the exact case-sensitive simple PostgreSQL `database.schema.object` in this capture, with one consistent, unique capture ID. No guessing from leaf names, parsing connection URLs, quoting, fuzzy matching or cross-store lookups.
+
+The local export contains capture IDs, receipt checksum, bound captured object names/IDs, UTC times and locally numbered run/job/producer identities. The numbers are meaningful only inside the report. Raw external labels, unknown asset names, filenames, SQL, arbitrary facets and credentials are not exported. Review report metadata before sharing.
+
+Limits per import: 1 MiB; 128 events; 64 dataset entries per side per event; 2,048 projected references; 512 distinct direct links; 1,000 captured objects; 256 represented namespaces; JSON depth 32; 12,000 JSON containers and 24,000 keys. Over-limit evidence is rejected rather than presented as a complete graph.
