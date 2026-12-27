@@ -1,0 +1,55 @@
+{
+  "contract": "db-architect.synthetic-fixture/v1",
+  "id": "pg-sqlite-invoices/v1",
+  "sourceSql": "CREATE TABLE public.invoices (\n  tenant_id integer NOT NULL,\n  invoice_no integer NOT NULL,\n  receipt_code text NOT NULL,\n  memo text,\n  amount numeric(30,9) NOT NULL,\n  issued_at timestamp with time zone NOT NULL,\n  CONSTRAINT invoices_pk PRIMARY KEY (tenant_id, invoice_no),\n  CONSTRAINT invoices_receipt UNIQUE (tenant_id, receipt_code)\n);\nCREATE TABLE public.invoice_lines (\n  tenant_id integer NOT NULL,\n  invoice_no integer NOT NULL,\n  line_no integer NOT NULL,\n  CONSTRAINT invoice_lines_pk PRIMARY KEY (tenant_id, invoice_no, line_no),\n  CONSTRAINT invoice_lines_parent FOREIGN KEY (tenant_id, invoice_no) REFERENCES public.invoices(tenant_id, invoice_no)\n);",
+  "rows": {
+    "public.invoices": [
+      {
+        "tenant_id": 1,
+        "invoice_no": 7,
+        "receipt_code": "A",
+        "memo": null,
+        "amount": "12345678901234567890.123456789",
+        "issued_at": "2030-01-10T12:30:05.123456+05:30"
+      },
+      {
+        "tenant_id": 2,
+        "invoice_no": 7,
+        "receipt_code": "A",
+        "memo": "synthetic",
+        "amount": "5.000000000",
+        "issued_at": "2030-01-10T07:00:05.123456Z"
+      },
+      {
+        "tenant_id": 1,
+        "invoice_no": 8,
+        "receipt_code": "B",
+        "memo": "",
+        "amount": "12.500000000",
+        "issued_at": "2030-01-11T00:00:00Z"
+      }
+    ],
+    "public.invoice_lines": [
+      {
+        "tenant_id": 1,
+        "invoice_no": 7,
+        "line_no": 1
+      },
+      {
+        "tenant_id": 2,
+        "invoice_no": 7,
+        "line_no": 1
+      },
+      {
+        "tenant_id": 1,
+        "invoice_no": 8,
+        "line_no": 1
+      },
+      {
+        "tenant_id": 1,
+        "invoice_no": 8,
+        "line_no": 2
+      }
+    ]
+  }
+}
