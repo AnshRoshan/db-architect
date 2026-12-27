@@ -295,11 +295,10 @@ schema changes and a generated migration to review.
 | Transform source / target | Yes | Yes | Yes | Yes | — |
 | Advisor | Yes | Yes | Yes | Yes | Yes |
 
-† MySQL's metadata adapter is verified against a disposable MySQL 8.4.13
-server ([conformance scope](docs/MYSQL_CONFORMANCE.md)); this is not remote
-TLS or full application-route verification. Redis live sampling remains
-unverified against a live server. SQLite capture is import-only; its imported
-models support analysis and reviewable generation.
+† Disposable Linux fixtures verify [MySQL 8.4.13 metadata discovery and capture](docs/MYSQL_CONFORMANCE.md)
+and [Redis 8.12.2 logical DB discovery and bounded key-shape sampling](docs/REDIS_CONFORMANCE.md).
+These adapter tests do not verify remote TLS or the full application request path.
+SQLite capture is import-only; its imported models support analysis and reviewable generation.
 
 The advisor additionally scores SQL Server, DynamoDB, Elasticsearch/OpenSearch,
 ClickHouse and Cassandra. Advisor coverage is not import, live capture or

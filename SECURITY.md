@@ -132,10 +132,12 @@ vulnerabilities — report only if you find a way around the mitigation.
   is textual, not DNS pinning or a complete SSRF/egress boundary.
 - **Cross-store links are name-based heuristics.** A link is a candidate, never
   a constraint, and the UI labels it as such.
-- **Live Redis is not yet verified against a real server.** MySQL metadata
-  discovery and selected schema capture passed [disposable MySQL 8.4.13 adapter
-  conformance](docs/MYSQL_CONFORMANCE.md). This tests a loopback fixture, not
-  remote TLS, live row sampling, or complete application/production behavior.
+- **Live adapter checks have a narrow scope.** A disposable [Redis 8.12.2
+  fixture](docs/REDIS_CONFORMANCE.md) verifies restricted-ACL discovery and bounded
+  key-shape sampling. The scanner reads some values to infer shape; its ACL is
+  not metadata-only. A separate [MySQL 8.4.13 fixture](docs/MYSQL_CONFORMANCE.md)
+  verifies discovery and selected schema capture. These Linux loopback tests do
+  not establish remote TLS, full application authorization or production safety.
 - **`DB_ARCHITECT_SECRET` falls back to a `DATABASE_URL` digest** when unset.
   Always set it explicitly in a deployment.
 

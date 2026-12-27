@@ -29,7 +29,7 @@ Principles (non-negotiable):
 | 5 | SQL Server support | Next |
 | 6 | Offline PostgreSQL EXPLAIN JSON diagnostics; broader workload evidence ingestion | In progress |
 | 7 | Background job queue & workers (async, cancellable, retried scans) | Next |
-| 8 | Redis key-model analysis | **Shipped** (key-model builder and rules unit-tested; the live SCAN path is type-checked only — no Redis server in the build sandbox) |
+| 8 | Redis key-model analysis | **Shipped** (unit-tested key-model rules; bounded capture verified against [disposable Redis 8.12.2 on Linux](REDIS_CONFORMANCE.md)) |
 | 9 | Portable schema review & CI/CD drift detection | In progress: offline PostgreSQL fixture CLI; trusted manifests, live drift alerts and PR integration planned. [Contract](OFFLINE_REVIEW.md) |
 | 10 | Data-quality evidence + verified provider references | In progress: paired offline dbt status evidence; live profiling and provider reference verification planned. [Quality Evidence](DBT_QUALITY_EVIDENCE.md) |
 
@@ -121,7 +121,7 @@ Engines scored: PostgreSQL, MySQL, SQLite, SQL Server, MongoDB, Redis, DynamoDB,
 | Capability | PostgreSQL | MySQL | SQLite | MongoDB | SQL Server | Redis |
 |---|---|---|---|---|---|---|
 | Schema import | ✅ | ✅ | ✅ | ✅ | ⏳ | ✅ (key dump) |
-| Live introspection | ✅ all schemas | ✅ many databases | — (file) | ✅ | ⏳ | ✅ (not yet verified against a live server) |
+| Live introspection | ✅ all schemas | ✅ many databases | — (file) | ✅ | ⏳ | ✅ ([bounded single-node adapter fixture](REDIS_CONFORMANCE.md)) |
 | Analysis rules | ✅ | ✅ | ✅ | ✅ | ⏳ | ✅ |
 | Diagram | ✅ | ✅ | ✅ | ✅ | ⏳ | ✅ |
 | Migration generation | ✅ | ✅ (non-transactional DDL flagged) | ✅ (rebuild guidance) | ✅ | ⏳ | — |
@@ -208,7 +208,7 @@ Keys are grouped into patterns (`session:{session_id}`); each pattern is an enti
 
 - Cross-store links are name-based heuristics; confidence is shown and nothing is asserted as a constraint.
 - Flows are documentation supplied by the user; replication lag and real traffic are not measured.
-- Live Redis is implemented and type-checked but not yet verified against a real server. MySQL multi-database metadata discovery and scoped capture are verified at the adapter boundary against disposable MySQL 8.4.13 ([scope](MYSQL_CONFORMANCE.md)). Live PostgreSQL multi-schema introspection is verified end to end (`e2e/architecture.e2e.mjs`).
+- Redis logical DB discovery and bounded key-shape sampling are verified against a disposable single-node Redis 8.12.2 fixture on Linux; TLS, cluster behavior and the full app request path are outside that [adapter test](REDIS_CONFORMANCE.md). MySQL multi-database metadata discovery and scoped capture are verified at the adapter boundary against disposable MySQL 8.4.13 ([scope](MYSQL_CONFORMANCE.md)). Live PostgreSQL multi-schema introspection is verified end to end (`e2e/architecture.e2e.mjs`).
 - MongoDB is still sampled one database per datastore.
 
 ## 11. Requirements-driven Redesign Studio & Portable AI Handoff
@@ -220,7 +220,7 @@ Keys are grouped into patterns (`session:{session_id}`); each pattern is an enti
 
 **Portable AI Handoff, Agent Skills & Round-Trip Verification (`src/lib/handoff.ts`, `/api/v1/handoff`, `HandoffView`)**
 - Designed for teams who use ChatGPT Plus, Claude Pro, Claude Code, Cursor, Codex or Gemini without configuring API keys inside DB Architect.
-- **Export** (metadata-only � 0 rows, 0 credentials, token-budgeted): ChatGPT/Claude Prompt Pack (with `db-architect/proposal/v1` round-trip output contract), Agent Skill (`SKILL.md` with YAML frontmatter), `CLAUDE.md`, `.cursor/rules/db-architect.mdc`, `AGENTS.md`, and canonical JSON (`db-architect/context/v1`).
+- **Export** (metadata-only � 0 rows, 0 credentials, token-budgeted): ChatGPT/Claude Prompt Pack (with `db-architect/proposal/v1` round-trip output contract), Agent Skill (`SKILL.md` with YAML frontmatter), `CLAUDE.md`, `.cursor/rules/db-architect.mdc`, `AGENTS.md`, and canonical JSON (`db-architect/context/v1`).
 - **Round-trip Verify**: Accepts raw AI replies (prose + fenced `db-architect-proposal`, fenced SQL DDL, YAML/JSON DSL, MongoDB JSON, or Redis key dumps), parses them into a canonical `SchemaModel`, runs `validateModel` + `analyzeModel` + `diffModels` + `generateMigration` + `analyzeArchitecture`, reports fixed findings and catches new regressions introduced by the AI before saving or applying anything.
 
 
