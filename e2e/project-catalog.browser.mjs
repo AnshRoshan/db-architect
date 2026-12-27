@@ -41,9 +41,13 @@ export async function runCatalogBrowserScenarios(browser,base){
   }
   async function catalogByKeyboard(){
     await page.keyboard.press("Control+k");const commands=page.getByLabel("Search commands");await show(commands);
-    await commands.fill("Catalog");await page.getByRole("dialog",{name:"Command palette"}).getByRole("button",{name:"Catalog",exact:true}).waitFor({state:"visible",timeout});
-    await commands.press("Enter");await show(scope);await show(results);
-    assert.equal(new URL(page.url()).hash,"#catalog");
+    // Re-opening the palette resets its prior query in an effect. Wait for
+    // that observable reset rather than racing the previous input value.
+    await page.waitForFunction(()=>document.querySelector('[aria-label="Search commands"]')?.value==="",undefined,{timeout});
+    await commands.fill("Catalog");const option=page.getByRole("dialog",{name:"Command palette"}).getByRole("button",{name:"Catalog",exact:true});
+    await show(option.and(page.locator('[data-index="0"]')));assert.equal(await commands.inputValue(),"Catalog");
+    await commands.press("Enter");await page.waitForFunction(()=>location.hash==="#catalog",undefined,{timeout});
+    await show(scope);await show(results);
   }
   async function count(n){
     await show(results.getByRole("status").filter({hasText:n===0?"No matching captured metadata":new RegExp(`^${n} matching records`)}));
@@ -123,6 +127,7 @@ export async function runCatalogBrowserScenarios(browser,base){
     console.log("PASS catalog actual same-name stores and repeated entity IDs are distinguishable; exact search, type and metadata filters, no private comments");
     for(const width of [390,320]){await page.setViewportSize({width,height:900});await page.waitForTimeout(250);await show(open(a.dataStoreId));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`Catalog overflow at ${width}`);}
     await open(a.dataStoreId).focus();await page.keyboard.press("Enter");await verifyExplorer(da,"alpha_only","beta_only");
+    console.log("PASS first exact cross-store keyboard open, focused entity and receipt after 390/320 fit");
     await page.setViewportSize({width:1440,height:980});await catalogByKeyboard();await addStore(b.dataStoreId);await objectQuery(2);await open(b.dataStoreId).click();await verifyExplorer(db,"beta_only","alpha_only");
     console.log("PASS 390/320 catalog containment, keyboard cross-store exact Explorer selection/focus and receipt scope; same entity ID lands on correct capture");
     await catalogByKeyboard();await objectQuery(1);await show(open(b.dataStoreId));
