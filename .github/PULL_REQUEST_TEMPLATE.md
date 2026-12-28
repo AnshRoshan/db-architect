@@ -8,7 +8,7 @@
 
 ## How it was verified
 
-<!-- Tick checks actually run; include exact reproduction commands/results and explain unrun or inapplicable checks. Test success and rejection/unsupported cases as appropriate, using synthetic fixtures or offline mocks. -->
+<!-- Tick checks actually run; include the tested SHA, exact commands/results, and explain unrun or inapplicable checks. Link the verification map row (docs/VERIFICATION.md), state a concrete pass and rejection case, and use synthetic fixtures. For repeat defects show failing-before/passing-after; for performance use comparable measurements. The reviewer should independently reproduce the affected public surface on this revision. -->
 
 - [ ] Targeted acceptance/regression tests for the linked issue
 - [ ] `bun run lint`
