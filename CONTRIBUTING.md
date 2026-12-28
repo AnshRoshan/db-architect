@@ -134,6 +134,8 @@ call that out explicitly in the pull request — it can invalidate saved finding
 
 ## Tests
 
+Pick an observable pass condition and rejection case from the [feature verification map](docs/VERIFICATION.md). The isolated demo HTTP journey in CI does not attempt a live source connector; report unverified surfaces and have a reviewer independently reproduce the changed public entrypoint on the tested revision.
+
 - `tests/engine.test.ts` — parsers, rules, transforms, migrations, advisor.
 - `tests/architecture.test.ts` — stores, flows, cross-store links, Redis model.
 - `tests/ai.test.ts` — the grounded assistant and its evidence discipline.

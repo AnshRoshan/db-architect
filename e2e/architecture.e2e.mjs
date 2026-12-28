@@ -2,17 +2,34 @@
 //
 //   node e2e/architecture.e2e.mjs
 //
-// Needs the app running (BASE_URL) and, for the live-scan section, a PostgreSQL
-// database loaded with the multi-schema fixture (PG_* below). The live section is
-// skipped when PG_DATABASE is unreachable. Nothing here writes to the scanned database.
-// Uses the demo workspace: changes to it are reverted and the scratch project is deleted.
-const B = process.env.BASE_URL ?? "http://localhost:3000";
-const pg = { engine: "postgres", host: process.env.PG_HOST ?? "127.0.0.1", port: Number(process.env.PG_PORT ?? 5432), database: process.env.PG_DATABASE ?? "commerce_core", username: process.env.PG_USER ?? "postgres", password: process.env.PG_PASSWORD ?? "postgres", sslMode: process.env.PG_SSL_MODE ?? "verify-full" };
+// Needs the app running (BASE_URL) with application metadata PostgreSQL. For
+// the optional live-scan section load a separate source fixture (PG_* below).
+// Set DB_ARCHITECT_E2E_DEMO_ONLY=1 for isolated synthetic demo/import checks:
+// the source connector section is not attempted at all, even if PG_* are set.
+// Nothing here executes imported/migration DDL against a source database.
+// Use disposable metadata: demo workspace changes and imports are persisted there.
+const mode = process.env.DB_ARCHITECT_E2E_DEMO_ONLY;
+if (mode !== undefined && mode !== "0" && mode !== "1") {
+  throw new Error("DB_ARCHITECT_E2E_DEMO_ONLY must be 0 or 1");
+}
+const demoOnly = mode === "1";
+const rawBase = process.env.BASE_URL ?? "http://localhost:3000";
+const base = new URL(rawBase);
+if (demoOnly && (base.protocol !== "http:" || base.hostname !== "127.0.0.1" ||
+    !base.port || base.username || base.password || base.pathname !== "/" || base.search || base.hash)) {
+  throw new Error("Demo-only E2E requires a disposable app at http://127.0.0.1:<port>");
+}
+const B = demoOnly ? base.origin : rawBase;
+const pg = demoOnly ? null : { engine: "postgres", host: process.env.PG_HOST ?? "127.0.0.1", port: Number(process.env.PG_PORT ?? 5432), database: process.env.PG_DATABASE ?? "commerce_core", username: process.env.PG_USER ?? "postgres", password: process.env.PG_PASSWORD ?? "postgres", sslMode: process.env.PG_SSL_MODE ?? "verify-full" };
+const fetchApp = (path, options) => fetch(B + path, {
+  ...options,
+  ...(demoOnly ? { redirect: "error", signal: AbortSignal.timeout(30_000) } : {}),
+});
 
 let token = "";
 let failed = 0;
 const call = async (path, body, method) => {
-  const r = await fetch(B + path, { method: method ?? (body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetchApp(path, { method: method ?? (body ? "POST" : "GET"), headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const text = await r.text();
   let json;
   try { json = JSON.parse(text); } catch { json = { raw: text.slice(0, 300) }; }
@@ -24,16 +41,22 @@ const section = (t) => console.log(`\n── ${t}`);
 section("boot");
 const health = await call("/api/health");
 ok("health endpoint", health.ok === true, JSON.stringify(health));
-const home = await fetch(B + "/").then((r) => r.text());
+const home = await fetchApp("/").then((r) => r.text());
 ok("landing page renders the new hero and real showcase data", home.includes("One architecture.") && home.includes("Real systems are not one database with one schema") && home.includes("cross-schema foreign keys kept"));
-ok("workspace shell responds", (await fetch(B + "/app")).status === 200);
+ok("workspace shell responds", (await fetchApp("/app")).status === 200);
+
+if (demoOnly) {
+  ok("anonymous workspace API access is rejected", (await call("/api/v1/projects")).status === 401);
+}
 
 section("demo workspace: a seeded polyglot system");
 const demo = await call("/api/v1/auth", { action: "demo" });
 token = demo.token ?? "";
 ok("demo sign-in returns a session", Boolean(token));
 const projects = await call("/api/v1/projects");
-const demoProject = (projects.projects?.find((p) => p.name === "Commerce platform") ?? projects.projects?.[0])?.id;
+const namedProject = projects.projects?.find((p) => p.name === "Commerce platform");
+const demoProject = (namedProject ?? (demoOnly ? undefined : projects.projects?.[0]))?.id;
+if (demoOnly) ok("authenticated demo project matches its seeded identity", demo.demo === true && Boolean(demoProject) && demo.project?.id === demoProject);
 const dash = await call(`/api/v1/dashboard?projectId=${demoProject}`);
 ok("dashboard lists three datastores", dash.stores?.length === 3, (dash.stores ?? []).map((s) => `${s.name}:${s.engine}:${s.role}`).join(", "));
 ok("PostgreSQL core opens by default with 8 schemas", dash.recentScans?.[0]?.storeName === "commerce-core" && dash.stats?.namespaces === 8, `namespaces=${dash.stats?.namespaces} entities=${dash.stats?.entities}`);
@@ -87,62 +110,66 @@ ok("user:{user_id} keyspace is linked to the users table", scratchArch.links?.so
 const placeholder = await call("/api/v1/architecture", { projectId: scratch, action: "create_store", name: "search", engine: "postgres", role: "search" });
 ok("placeholder store raises ARCH-007 and ARCH-009", placeholder.findings?.some((f) => f.ruleId === "ARCH-007") && placeholder.findings?.some((f) => f.ruleId === "ARCH-009" && f.object === "search"));
 
-section(`live PostgreSQL: every schema of ${pg.database}`);
-const found = await call("/api/v1/connections/schemas", pg);
-if (!found.namespaces) {
-  console.log(`SKIP  live section (${found.error ?? "database unreachable"})`);
+if (demoOnly) {
+  console.log("\nSKIP  live connector discovery/scans: not verified (demo-only mode; no source DB requests)");
 } else {
-  const names = found.namespaces.map((n) => n.name);
-  ok("discovery lists every non-system schema with counts", ["analytics", "audit", "auth", "billing", "catalog", "empty_schema", "public", "sales", "support", "tenant_a", "tenant_b"].every((n) => names.includes(n)) && !names.some((n) => n.startsWith("pg_")), found.namespaces.map((n) => `${n.name}(${n.tables}t${n.views ? `/${n.views}v` : ""})`).join(" "));
-  ok("partitions are not counted as tables", found.namespaces.find((n) => n.name === "audit")?.tables === 2);
+  section(`live PostgreSQL: every schema of ${pg.database}`);
+  const found = await call("/api/v1/connections/schemas", pg);
+  if (!found.namespaces) {
+    console.log(`SKIP  live section (${found.error ?? "database unreachable"})`);
+  } else {
+    const names = found.namespaces.map((n) => n.name);
+    ok("discovery lists every non-system schema with counts", ["analytics", "audit", "auth", "billing", "catalog", "empty_schema", "public", "sales", "support", "tenant_a", "tenant_b"].every((n) => names.includes(n)) && !names.some((n) => n.startsWith("pg_")), found.namespaces.map((n) => `${n.name}(${n.tables}t${n.views ? `/${n.views}v` : ""})`).join(" "));
+    ok("partitions are not counted as tables", found.namespaces.find((n) => n.name === "audit")?.tables === 2);
 
-  const all = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "*", storeName: "live-core", storeRole: "primary" });
-  ok("scan of all schemas succeeds", all.status === 201 && all.namespaces?.length === 11, `entities=${all.entities} namespaces=${all.namespaces?.length} ${all.error ?? ""}`);
-  const detail = await call(`/api/v1/scans/${all.scanId}`);
-  const m = detail.version?.model;
-  const ent = (n) => m?.entities.find((e) => e.name === n);
-  const rel = (a, b) => m?.relationships.some((r) => r.fromEntity === a && r.toEntity === b && r.provenance === "explicit");
-  ok("26 relations, partition children folded into the parent", m?.entities.length === 26 && ent("audit.events_p")?.metadata?.partitions === 2 && !ent("audit.events_p_2024"));
-  ok("views and materialized views keep their kind", ent("analytics.order_totals")?.kind === "view" && ent("analytics.revenue_mv")?.kind === "materialized_view");
-  ok("cross-schema foreign keys are kept", rel("sales.orders", "auth.users") && rel("sales.order_items", "catalog.products") && rel("billing.invoices", "sales.orders") && rel("auth.users", "billing.subscriptions") && rel("support.tickets", "sales.orders"));
-  const featured = ent("catalog.featured")?.constraints.find((c) => c.kind === "foreign_key");
-  ok("composite foreign key keeps column pairing", featured?.columns.join() === "category_id,product_id" && featured?.referencedColumns.join() === "category_id,product_id" && featured?.referencedEntity === "catalog.product_categories", JSON.stringify(featured?.columns) + " → " + JSON.stringify(featured?.referencedColumns));
-  ok("composite primary key", ent("catalog.product_categories")?.constraints.find((c) => c.kind === "primary_key")?.columns.join() === "product_id,category_id");
-  const users = ent("auth.users");
-  const lower = users?.indexes.find((i) => i.name === "users_lower_email_idx");
-  ok("expression + partial index", lower?.expression === true && lower?.partial === true && /lower/.test(lower?.columns[0] ?? "") && /email IS NOT NULL/.test(lower?.predicate ?? ""), JSON.stringify({ cols: lower?.columns, pred: lower?.predicate }));
-  const incl = ent("sales.orders")?.indexes.find((i) => i.name === "orders_status_incl");
-  ok("covering index separates key and INCLUDE columns", incl?.columns.join() === "status" && incl?.includeColumns?.join() === "total_cents");
-  ok("comments, row estimates, identity and types", users?.comment === "Account holders" && users?.fields.find((f) => f.name === "email")?.comment === "Login identifier" && users?.rowEstimate === 250 && ent("catalog.featured")?.fields.find((f) => f.name === "rank")?.identity === "ALWAYS" && ent("billing.invoices")?.fields.find((f) => f.name === "total")?.type === "numeric(12,2)" && ent("auth.api_keys")?.fields.find((f) => f.name === "scopes")?.type === "text[]", `rows=${users?.rowEstimate} total=${ent("billing.invoices")?.fields.find((f) => f.name === "total")?.type}`);
-  ok("no phantom NOT NULL check constraints", !m?.entities.some((e) => e.constraints.some((c) => c.kind === "check" && /not_null/.test(c.name))) && ent("catalog.products")?.constraints.filter((c) => c.kind === "check").length === 1);
-  ok("catalog: enums, schema comments, empty schema", m?.catalog?.enums?.some((e) => e.namespace === "sales" && e.name === "order_status" && e.values.join() === "pending,paid,shipped") && m?.catalog?.namespaces.find((n) => n.name === "billing")?.comment === "Invoices and subscriptions" && m?.namespaces.includes("empty_schema"));
-  const rules = (detail.findings ?? []).map((f) => f.ruleId);
-  ok("schema-level findings on the live model", rules.includes("PG-SCHEMA-001") && rules.includes("PG-SCHEMA-002") && rules.includes("PG-SCHEMA-003"), [...new Set(rules.filter((r) => /SCHEMA/.test(r)))].join(" "));
-  ok("diagram layout generated", Boolean(detail.layout?.layout?.nodes?.length), `${detail.layout?.layout?.nodes?.length} nodes`);
+    const all = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "*", storeName: "live-core", storeRole: "primary" });
+    ok("scan of all schemas succeeds", all.status === 201 && all.namespaces?.length === 11, `entities=${all.entities} namespaces=${all.namespaces?.length} ${all.error ?? ""}`);
+    const detail = await call(`/api/v1/scans/${all.scanId}`);
+    const m = detail.version?.model;
+    const ent = (n) => m?.entities.find((e) => e.name === n);
+    const rel = (a, b) => m?.relationships.some((r) => r.fromEntity === a && r.toEntity === b && r.provenance === "explicit");
+    ok("26 relations, partition children folded into the parent", m?.entities.length === 26 && ent("audit.events_p")?.metadata?.partitions === 2 && !ent("audit.events_p_2024"));
+    ok("views and materialized views keep their kind", ent("analytics.order_totals")?.kind === "view" && ent("analytics.revenue_mv")?.kind === "materialized_view");
+    ok("cross-schema foreign keys are kept", rel("sales.orders", "auth.users") && rel("sales.order_items", "catalog.products") && rel("billing.invoices", "sales.orders") && rel("auth.users", "billing.subscriptions") && rel("support.tickets", "sales.orders"));
+    const featured = ent("catalog.featured")?.constraints.find((c) => c.kind === "foreign_key");
+    ok("composite foreign key keeps column pairing", featured?.columns.join() === "category_id,product_id" && featured?.referencedColumns.join() === "category_id,product_id" && featured?.referencedEntity === "catalog.product_categories", JSON.stringify(featured?.columns) + " → " + JSON.stringify(featured?.referencedColumns));
+    ok("composite primary key", ent("catalog.product_categories")?.constraints.find((c) => c.kind === "primary_key")?.columns.join() === "product_id,category_id");
+    const users = ent("auth.users");
+    const lower = users?.indexes.find((i) => i.name === "users_lower_email_idx");
+    ok("expression + partial index", lower?.expression === true && lower?.partial === true && /lower/.test(lower?.columns[0] ?? "") && /email IS NOT NULL/.test(lower?.predicate ?? ""), JSON.stringify({ cols: lower?.columns, pred: lower?.predicate }));
+    const incl = ent("sales.orders")?.indexes.find((i) => i.name === "orders_status_incl");
+    ok("covering index separates key and INCLUDE columns", incl?.columns.join() === "status" && incl?.includeColumns?.join() === "total_cents");
+    ok("comments, row estimates, identity and types", users?.comment === "Account holders" && users?.fields.find((f) => f.name === "email")?.comment === "Login identifier" && users?.rowEstimate === 250 && ent("catalog.featured")?.fields.find((f) => f.name === "rank")?.identity === "ALWAYS" && ent("billing.invoices")?.fields.find((f) => f.name === "total")?.type === "numeric(12,2)" && ent("auth.api_keys")?.fields.find((f) => f.name === "scopes")?.type === "text[]", `rows=${users?.rowEstimate} total=${ent("billing.invoices")?.fields.find((f) => f.name === "total")?.type}`);
+    ok("no phantom NOT NULL check constraints", !m?.entities.some((e) => e.constraints.some((c) => c.kind === "check" && /not_null/.test(c.name))) && ent("catalog.products")?.constraints.filter((c) => c.kind === "check").length === 1);
+    ok("catalog: enums, schema comments, empty schema", m?.catalog?.enums?.some((e) => e.namespace === "sales" && e.name === "order_status" && e.values.join() === "pending,paid,shipped") && m?.catalog?.namespaces.find((n) => n.name === "billing")?.comment === "Invoices and subscriptions" && m?.namespaces.includes("empty_schema"));
+    const rules = (detail.findings ?? []).map((f) => f.ruleId);
+    ok("schema-level findings on the live model", rules.includes("PG-SCHEMA-001") && rules.includes("PG-SCHEMA-002") && rules.includes("PG-SCHEMA-003"), [...new Set(rules.filter((r) => /SCHEMA/.test(r)))].join(" "));
+    ok("diagram layout generated", Boolean(detail.layout?.layout?.nodes?.length), `${detail.layout?.layout?.nodes?.length} nodes`);
 
-  const some = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "sales, billing", storeName: "live-core" });
-  const partial = (await call(`/api/v1/scans/${some.scanId}`));
-  ok("list selection scans only those schemas and flags what it leaves out", some.namespaces?.join() === "billing,sales" && partial.findings?.some((f) => f.ruleId === "PG-SCHEMA-006" && f.objectName === "auth") && partial.version?.model.catalog?.excludedNamespaces?.includes("auth"), `entities=${some.entities}`);
-  const glob = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "tenant_*", storeName: "live-tenants", storeRole: "service" });
-  ok("glob selection", glob.namespaces?.join() === "tenant_a,tenant_b" && glob.entities === 2);
-  const excl = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "*, !tenant_*, !empty_schema", storeName: "live-core" });
-  ok("exclusion selection", excl.namespaces?.length === 8 && !excl.namespaces.includes("tenant_a"));
-  const none = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "does_not_exist" });
-  ok("unknown schema gives a clear error, not a 500", none.status === 502 && /Available:/.test(none.error ?? ""), none.error);
-  const bad = await call("/api/v1/scans", { projectId: scratch, ...pg, password: "wrong", schemaSelection: "*" });
-  ok("bad credentials are reported plainly and without leaking them", bad.status === 502 && /authentication failed/i.test(bad.error ?? "") && !/wrong/.test(bad.error ?? ""), bad.error);
+    const some = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "sales, billing", storeName: "live-core" });
+    const partial = (await call(`/api/v1/scans/${some.scanId}`));
+    ok("list selection scans only those schemas and flags what it leaves out", some.namespaces?.join() === "billing,sales" && partial.findings?.some((f) => f.ruleId === "PG-SCHEMA-006" && f.objectName === "auth") && partial.version?.model.catalog?.excludedNamespaces?.includes("auth"), `entities=${some.entities}`);
+    const glob = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "tenant_*", storeName: "live-tenants", storeRole: "service" });
+    ok("glob selection", glob.namespaces?.join() === "tenant_a,tenant_b" && glob.entities === 2);
+    const excl = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "*, !tenant_*, !empty_schema", storeName: "live-core" });
+    ok("exclusion selection", excl.namespaces?.length === 8 && !excl.namespaces.includes("tenant_a"));
+    const none = await call("/api/v1/scans", { projectId: scratch, ...pg, schemaSelection: "does_not_exist" });
+    ok("unknown schema gives a clear error, not a 500", none.status === 502 && /Available:/.test(none.error ?? ""), none.error);
+    const bad = await call("/api/v1/scans", { projectId: scratch, ...pg, password: "wrong", schemaSelection: "*" });
+    ok("bad credentials are reported plainly and without leaking them", bad.status === 502 && /authentication failed/i.test(bad.error ?? "") && !/wrong/.test(bad.error ?? ""), bad.error);
 
-  const saved = await call("/api/v1/connections", { projectId: scratch, name: "core (saved)", ...pg, schemaSelection: "*" });
-  ok("connection saved without exposing the secret", saved.connection?.hasCredentials === true && !JSON.stringify(saved).includes("\"password\""));
-  const savedSchemas = await call("/api/v1/connections/schemas", { connectionId: saved.connection.id });
-  ok("discovery works from a saved connection", savedSchemas.namespaces?.length === 11 && savedSchemas.selection === "*");
-  const rescan = await call("/api/v1/scans", { projectId: scratch, connectionId: saved.connection.id, schemaSelection: "auth,sales" });
-  const conns = await call(`/api/v1/connections?projectId=${scratch}`);
-  ok("re-scan with a new selection, remembered on the connection", rescan.namespaces?.join() === "auth,sales" && conns.connections?.[0]?.schemaSelection === "auth,sales");
-  const final = await call(`/api/v1/architecture?projectId=${scratch}`);
-  console.log(`      stores: ${final.stores.map((s) => `${s.name}[${s.engine}/${s.role}] v×${s.versions} ns=${s.namespaces.filter((n) => !n.external).length}`).join(" · ")}`);
-  // three named scans + the saved-connection re-scan of the same database join one store
-  ok("each live scan landed in the intended store", final.stores.find((s) => s.name === "live-core")?.versions === 4 && final.stores.find((s) => s.name === "live-tenants")?.versions === 1);
+    const saved = await call("/api/v1/connections", { projectId: scratch, name: "core (saved)", ...pg, schemaSelection: "*" });
+    ok("connection saved without exposing the secret", saved.connection?.hasCredentials === true && !JSON.stringify(saved).includes("\"password\""));
+    const savedSchemas = await call("/api/v1/connections/schemas", { connectionId: saved.connection.id });
+    ok("discovery works from a saved connection", savedSchemas.namespaces?.length === 11 && savedSchemas.selection === "*");
+    const rescan = await call("/api/v1/scans", { projectId: scratch, connectionId: saved.connection.id, schemaSelection: "auth,sales" });
+    const conns = await call(`/api/v1/connections?projectId=${scratch}`);
+    ok("re-scan with a new selection, remembered on the connection", rescan.namespaces?.join() === "auth,sales" && conns.connections?.[0]?.schemaSelection === "auth,sales");
+    const final = await call(`/api/v1/architecture?projectId=${scratch}`);
+    console.log(`      stores: ${final.stores.map((s) => `${s.name}[${s.engine}/${s.role}] v×${s.versions} ns=${s.namespaces.filter((n) => !n.external).length}`).join(" · ")}`);
+    // three named scans + the saved-connection re-scan of the same database join one store
+    ok("each live scan landed in the intended store", final.stores.find((s) => s.name === "live-core")?.versions === 4 && final.stores.find((s) => s.name === "live-tenants")?.versions === 1);
+  }
 }
 
 section("redesign blueprints & AI handoff (round-trip verification)");
@@ -162,7 +189,7 @@ const sampleReply = "```db-architect-proposal\n" + JSON.stringify({ format: "db-
 const ver = await call("/api/v1/handoff", { projectId: demoProject, action: "verify", rawInput: sampleReply, baselineScanId: pgScan.id });
 ok("AI Handoff verifies external AI reply & catches regressions", ver.status === 200 && ver.verified?.comparison?.regressions?.some((r) => r.ruleId === "PG-SEC-001") && ver.verified?.architecturePreview?.resolvedArchFindings?.some((f) => f.ruleId === "ARCH-001"), `regressions=${ver.verified?.comparison?.regressions?.length}`);
 
-const sysRep = await fetch(`${B}/api/v1/reports?scope=system&projectId=${demoProject}&format=markdown`, { headers: { Authorization: `Bearer ${token}` } });
+const sysRep = await fetchApp(`/api/v1/reports?scope=system&projectId=${demoProject}&format=markdown`, { headers: { Authorization: `Bearer ${token}` } });
 const sysRepText = await sysRep.text();
 ok("Full system architecture report downloads cleanly with bearer auth", sysRep.status === 200 && sysRepText.includes("System Architecture Report") && sysRepText.includes("commerce-core"));
 

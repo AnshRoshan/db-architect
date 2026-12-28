@@ -40,6 +40,19 @@ jobs:
   build:
     name: Production build
     runs-on: ubuntu-latest
+    services:
+      # Disposable application metadata only, not a scanned source database.
+      metadata:
+        image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+        env:
+          POSTGRES_USER: dbarchitect_ci
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: db_architect_ci_demo
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U dbarchitect_ci -d db_architect_ci_demo"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v7
 
@@ -58,3 +71,32 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/db_architect
           DB_ARCHITECT_SECRET: ci-build-secret
 
+
+      - name: Synthetic demo HTTP journey (no live connectors)
+        timeout-minutes: 6
+        env:
+          DATABASE_URL: postgresql://dbarchitect_ci:synthetic-ci-only@127.0.0.1:${{ job.services.metadata.ports[5432] }}/db_architect_ci_demo
+          DB_ARCHITECT_SECRET: synthetic-ci-sealing-key-only
+          DB_ARCHITECT_HOST_ALLOWLIST: ""
+          DB_ARCHITECT_ASK_DATA_LIVE: "false"
+          DB_ARCHITECT_ASK_DATA_TARGET: ""
+          DB_ARCHITECT_ASK_DATA_REVIEW_SECRET: ""
+          ANTHROPIC_API_KEY: ""
+          OPENAI_API_KEY: ""
+          NEXT_TELEMETRY_DISABLED: "1"
+          NODE_USE_ENV_PROXY: "0"
+          DB_ARCHITECT_E2E_DEMO_ONLY: "1"
+          BASE_URL: http://127.0.0.1:3200
+        run: |
+          set -euo pipefail
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3200 > "$RUNNER_TEMP/db-architect-demo.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 60); do
+            kill -0 "$app_pid" 2>/dev/null || break
+            if curl --noproxy '*' --fail --silent --max-time 2 "$BASE_URL/" >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" -eq 1
+          node e2e/architecture.e2e.mjs
