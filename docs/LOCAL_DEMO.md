@@ -126,10 +126,13 @@ release digests. The app's multi-stage Node build copies in the pinned Bun
 binary, installs from the frozen lock, and builds Next.js with a syntactic
 build-only URL and no network during compilation. Only explicit source/build
 inputs are copied; local environment/configuration files and Git history are
-excluded. Runtime uses a non-root Node user and generated local credentials.
+excluded. The synthetic migration proof helper and its example fixture are
+CLI/test-only, not part of the production source tree. Runtime uses a non-root
+Node user and generated local credentials.
 
 The dedicated [local demo CI smoke](../.github/workflows/local-demo-smoke.yml)
-uses a fresh isolated GitHub-hosted Docker project, checks the real application
+runs on pull requests changing application source, build inputs or demo tooling.
+It uses a fresh isolated GitHub-hosted Docker project, checks the real application
 health and synthetic demo API through the fixed relay, verifies actual
 loopback-only binding and non-loopback runner refusal, internal-only app and
 metadata network membership with no IPv4 default route, relay-only access

@@ -12,6 +12,8 @@ on:
       - 'next.config.ts'
       - 'postcss.config.mjs'
       - 'tsconfig.json'
+      - 'LICENSE'
+      - 'src/**'
 
 permissions:
   contents: read
