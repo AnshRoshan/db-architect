@@ -5,8 +5,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type fixtureSchema from "../../examples/migration-proof/pg-sqlite-invoices-v1.json";
-import { parseSqlDdl } from "./dsl";
-import { planTransform, transformRows } from "./transform";
+import { parseSqlDdl } from "../../src/lib/dsl";
+import { planTransform, transformRows } from "../../src/lib/transform";
 
 const hash = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 export function buildSyntheticTransformProof() {

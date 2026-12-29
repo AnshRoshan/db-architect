@@ -133,5 +133,38 @@ class WrapperTests(unittest.TestCase):
         self.assertEqual(self.state.parent.stat().st_mode & 0o777, 0o755)
 
 
+class BuildInputTests(unittest.TestCase):
+    """Regression contracts for the narrow production app build context."""
+
+    def test_offline_migration_proof_is_not_a_production_source_dependency(self):
+        # The closed fixture and CLI proof live outside the app image. This
+        # targeted guard catches recurrence of the missing-fixture TS2307.
+        root = HERE.parents[1]
+        references = []
+        for source in sorted((root / "src").rglob("*")):
+            if source.suffix not in {".ts", ".tsx"}:
+                continue
+            text = source.read_text(encoding="utf-8")
+            if any(name in text for name in (
+                "synthetic-transform-proof", "pg-sqlite-invoices-v1.json",
+            )):
+                references.append(source.relative_to(root).as_posix())
+        self.assertEqual(references, [], "Keep the offline proof and fixture outside production src")
+
+    def test_smoke_runs_for_app_source_and_build_input_pull_requests(self):
+        # Pin the broad source glob, not just today's fixture/helper paths:
+        # any source-only change may alter the Docker build closure.
+        workflow = (HERE.parents[1] / ".github/workflows/local-demo-smoke.yml").read_text(encoding="utf-8")
+        match = re.search(r"^  pull_request:\n(?P<config>(?:^    [^\n]*\n)+)", workflow, re.MULTILINE)
+        self.assertIsNotNone(match, "Expected a pull_request configuration")
+        paths = set(re.findall(r"^      - '([^']+)'$", match.group("config"), re.MULTILINE))
+        required = {
+            "deploy/local-demo/**", ".github/workflows/local-demo-smoke.yml",
+            "src/**", "package.json", "bun.lock", "next.config.ts",
+            "postcss.config.mjs", "tsconfig.json", "LICENSE",
+        }
+        self.assertEqual(required - paths, set(), "Docker build inputs must trigger the real PR smoke")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
-import { buildSyntheticTransformProof } from "../src/lib/synthetic-transform-proof";
+import { buildSyntheticTransformProof } from "../scripts/migration-proof/synthetic-transform-proof";
 
 const runner = fileURLToPath(new URL("../scripts/migration-proof/sqlite-fixture.py", import.meta.url));
 const fixture = fileURLToPath(new URL("../examples/migration-proof/pg-sqlite-invoices-v1.json", import.meta.url));

@@ -3,7 +3,7 @@
 // Do not add a connection, file, SQL or shell argument to this command.
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { buildSyntheticTransformProof } from "../src/lib/synthetic-transform-proof";
+import { buildSyntheticTransformProof } from "./migration-proof/synthetic-transform-proof";
 
 if (process.argv.length !== 2) {
   console.error("Usage: bun --no-install --no-env-file scripts/prove-sqlite-migration.ts (no arguments)");
