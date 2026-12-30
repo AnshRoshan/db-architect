@@ -102,6 +102,55 @@ describe("External architecture explanations are contextual, not verified eviden
     expect(body.messages[0].content).not.toContain(answer);
   });
 
+  it.each([
+    ["ANTHROPIC", "headers"],
+    ["ANTHROPIC", "body"],
+    ["OPENAI", "headers"],
+    ["OPENAI", "body"],
+  ] as const)("%s falls back at the deadline for stalled %s", async (provider, stage) => {
+    vi.useFakeTimers();
+    try {
+      const builtIn = await askFrontierArchitect(question, model, findings);
+      configure(provider);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      fetchMock.mockImplementationOnce(async () => stage === "headers"
+        ? new Promise<never>(() => undefined)
+        : { ok: true, json: () => new Promise<never>(() => undefined) });
+      const pending = askFrontierArchitect(question, model, findings);
+      const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+      let settled = false;
+      void pending.then(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(settled).toBe(false);
+      expect(signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toEqual({ ...builtIn, providerFallback: true });
+      expect(signal.aborted).toBe(true);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledWith("[ai] provider answer unavailable; using built-in generator");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears the deadline after a timely provider response", async () => {
+    vi.useFakeTimers();
+    try {
+      configure("OPENAI");
+      fetchMock.mockResolvedValueOnce(Response.json({ choices: [{ message: { content: answer } }] }));
+      const result = await askFrontierArchitect(question, model, findings);
+      const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+      expect(result).toMatchObject({ answer, providerFallback: false, evidenceStatus: "provider-unverified" });
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(signal.aborted).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a configured ID that looks like built-in does not promote provider output", async () => {
     configure("OPENAI", "built-in");
     fetchMock.mockResolvedValueOnce(Response.json({ choices: [{ message: { content: answer } }] }));

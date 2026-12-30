@@ -1,5 +1,5 @@
-import { SchemaModel } from "./schema-model";
-import { Finding } from "./analysis";
+import type { SchemaModel } from "./schema-model";
+import type { Finding } from "./analysis";
 import { namespaceGraph, type ArchitectureReport, type FlowInput } from "./architecture";
 
 // ─── Architecture assistant ────────────────────────────────────────
@@ -92,7 +92,7 @@ export async function askFrontierArchitect(
       : null;
   if (provider) {
     try {
-      const answer = await provider.call(provider.key, provider.modelId, question, model, findings, meta, system);
+      const answer = await withProviderDeadline(signal => provider.call(provider.key, provider.modelId, question, model, findings, meta, system, signal));
       if (answer !== null) {
         // The prompt contains metadata, but we do not validate the provider's
         // prose or model-reported references. Never turn prompt inventory into
@@ -470,9 +470,30 @@ Question: ${question}
 Respond in Markdown with short headed sections.`;
 }
 
-async function callAnthropic(apiKey: string, modelId: string, question: string, model: SchemaModel, findings: Finding[], meta: AIModelMeta, system?: SystemAIContext) {
+const PROVIDER_DEADLINE_MS = 15_000;
+
+// Bound the entire asynchronous provider operation, including body decoding.
+// Abort is best effort; the race also bounds our wait if the provider stalls.
+async function withProviderDeadline<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("Provider deadline exceeded"));
+      controller.abort();
+    }, PROVIDER_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([deadline, run(controller.signal)]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callAnthropic(apiKey: string, modelId: string, question: string, model: SchemaModel, findings: Finding[], meta: AIModelMeta, system: SystemAIContext | undefined, signal: AbortSignal) {
   const resp = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({ model: modelId, max_tokens: 2000, messages: [{ role: "user", content: groundedPrompt(question, model, findings, meta, system) }] }),
   });
@@ -482,9 +503,10 @@ async function callAnthropic(apiKey: string, modelId: string, question: string, 
   return typeof text === "string" && text.trim().length > 0 ? text : null;
 }
 
-async function callOpenAI(apiKey: string, modelId: string, question: string, model: SchemaModel, findings: Finding[], meta: AIModelMeta, system?: SystemAIContext) {
+async function callOpenAI(apiKey: string, modelId: string, question: string, model: SchemaModel, findings: Finding[], meta: AIModelMeta, system: SystemAIContext | undefined, signal: AbortSignal) {
   const resp = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({ model: modelId, max_tokens: 2000, messages: [{ role: "user", content: groundedPrompt(question, model, findings, meta, system) }] }),
   });
