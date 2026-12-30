@@ -33,13 +33,17 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    await ensureSchema();
     const body = await req.json();
     const action = String(body.action ?? "login");
     if (action === "logout") {
-      await destroySession();
+      try {
+        await destroySession();
+      } catch {
+        return NextResponse.json({ error: "Unable to revoke session; retry sign-out" }, { status: 503 });
+      }
       return NextResponse.json({ ok: true });
     }
+    await ensureSchema();
     if (action === "demo") {
       // Guaranteed sandbox entry: no credentials required.
       const demo = await ensureDemoWorkspace();

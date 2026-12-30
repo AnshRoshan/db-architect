@@ -5,9 +5,9 @@ import { cleanup, render, screen, act, waitFor, fireEvent } from "@testing-libra
 import Providers from "../src/components/providers";
 import AuthScreen from "../src/components/auth-screen";
 import DBArchitect from "../src/app/app/page";
-import { getToken, setToken, clearToken } from "../src/lib/client-session";
+import { getToken, setToken, clearToken, UNAUTHORIZED_EVENT } from "../src/lib/client-session";
 
-type Handler = (init?: RequestInit) => Response;
+type Handler = (init?: RequestInit) => Response | Promise<Response>;
 const res = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 const USER = { id: "u1", email: "ada@example.com", name: "Ada" };
@@ -134,6 +134,122 @@ describe("end-to-end auth flow (the login→logout regression)", () => {
       await act(async () => { fireEvent.click(screen.getByText("Sign in securely")); });
       await waitFor(() => expect(entered.length).toBe(1), { timeout: 4000 });
       expect(getToken()).toBe("tok-good");
+    } finally { restore(original); }
+  });
+});
+
+describe("confirmed sign-out", () => {
+  const logoutError = "Sign-out could not be confirmed. Retry.";
+  const logoutButton = () => screen.getByRole("button", { name: "Sign out", exact: true });
+  function routes(logout: Handler, recover = false) {
+    const fallback = mockServer({ projects: "ok" });
+    return (url: string): Handler => init => {
+      if (url.endsWith("/api/v1/auth")) {
+        if (init?.method === "POST" && JSON.parse(String(init.body)).action === "logout") return logout(init);
+        if (recover && init?.method !== "POST") return res({}, 503);
+      }
+      return fallback(url)(init);
+    };
+  }
+  function deferred() {
+    let resolve!: (response: Response) => void;
+    const promise = new Promise<Response>(done => { resolve = done; });
+    return { promise, resolve };
+  }
+  async function workspace() {
+    setToken("tok-current");
+    render(<Providers><DBArchitect /></Providers>);
+    await waitFor(() => expect(screen.getAllByText("Ada").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText("Commerce").length).toBeGreaterThan(0));
+  }
+  it.each([
+    ["HTTP failure", () => res({ ok: true }, 503)],
+    ["negative reply", () => res({ ok: false })],
+    ["malformed JSON", () => new Response("not JSON")],
+    ["empty reply", () => res({})],
+    ["network rejection", () => { throw new TypeError("Failed to fetch"); }],
+  ] as const)("preserves workspace and token after %s, then confirms only on successful retry", async (_label, failure) => {
+    const attempt = vi.fn<Handler>().mockImplementationOnce(failure).mockReturnValueOnce(res({ ok: true }));
+    const original = installMockServer(routes(attempt));
+    try {
+      await workspace();
+      await act(async () => { fireEvent.click(logoutButton()); });
+      expect(screen.getByRole("alert").textContent).toContain(logoutError);
+      expect(screen.getAllByText("Commerce").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Ada").length).toBeGreaterThan(0);
+      expect(getToken()).toBe("tok-current");
+      expect(attempt).toHaveBeenCalledTimes(1);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry sign-out" })); });
+      await waitFor(() => expect(screen.getByText("Sign in securely")).toBeTruthy());
+      expect(getToken()).toBeNull();
+      expect(screen.queryByText(logoutError)).toBeNull();
+      expect(attempt).toHaveBeenCalledTimes(2);
+    } finally { restore(original); }
+  });
+  it("suppresses duplicate requests while in flight and preserves the scope until confirmed", async () => {
+    const pending = deferred();
+    const attempt = vi.fn<Handler>().mockReturnValue(pending.promise);
+    const original = installMockServer(routes(attempt));
+    try {
+      await workspace();
+      const button = logoutButton();
+      act(() => { fireEvent.click(button); fireEvent.click(button); });
+      expect(attempt).toHaveBeenCalledTimes(1);
+      expect((screen.getByRole("button", { name: "Signing out…" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(getToken()).toBe("tok-current");
+      expect(screen.getAllByText("Commerce").length).toBeGreaterThan(0);
+      await act(async () => { pending.resolve(res({ ok: true })); });
+      await waitFor(() => expect(screen.getByText("Sign in securely")).toBeTruthy());
+      expect(getToken()).toBeNull();
+    } finally { restore(original); }
+  });
+  it("keeps a recovery screen and credential on failure and allows retry", async () => {
+    const attempt = vi.fn<Handler>().mockReturnValueOnce(res({ error: "retry" }, 503)).mockReturnValueOnce(res({ ok: true }));
+    const original = installMockServer(routes(attempt, true));
+    try {
+      setToken("tok-current");
+      render(<Providers><DBArchitect /></Providers>);
+      await waitFor(() => screen.getByText("Can't reach the workspace"), { timeout: 4000 });
+      await act(async () => { fireEvent.click(logoutButton()); });
+      expect(screen.getByText("Can't reach the workspace")).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toContain(logoutError);
+      expect(getToken()).toBe("tok-current");
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry sign-out" })); });
+      await waitFor(() => expect(screen.getByText("Sign in securely")).toBeTruthy());
+      expect(getToken()).toBeNull();
+    } finally { restore(original); }
+  });
+  it("ignores a completed logout after the token is replaced", async () => {
+    const pending = deferred();
+    const original = installMockServer(routes(() => pending.promise));
+    try {
+      await workspace();
+      act(() => { fireEvent.click(logoutButton()); });
+      setToken("tok-replacement");
+      await act(async () => { pending.resolve(res({ ok: true })); });
+      expect(getToken()).toBe("tok-replacement");
+      expect(screen.getAllByText("Commerce").length).toBeGreaterThan(0);
+      expect(logoutButton()).toBeTruthy();
+      expect(screen.queryByText(logoutError)).toBeNull();
+    } finally { restore(original); }
+  });
+  it("ignores a completed logout after an independent unauthorized event and new login", async () => {
+    const pending = deferred();
+    const original = installMockServer(routes(() => pending.promise));
+    try {
+      await workspace();
+      act(() => { fireEvent.click(logoutButton()); });
+      act(() => { window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)); });
+      await waitFor(() => screen.getByText("Sign in securely"));
+      fireEvent.change(screen.getByPlaceholderText("you@company.com"), { target: { value: USER.email } });
+      fireEvent.change(screen.getByPlaceholderText("Your password"), { target: { value: "synthetic-password" } });
+      await act(async () => { fireEvent.click(screen.getByText("Sign in securely")); });
+      await waitFor(() => expect(screen.getAllByText("Ada").length).toBeGreaterThan(0));
+      expect(getToken()).toBe("tok-good");
+      await act(async () => { pending.resolve(res({ ok: true })); });
+      expect(getToken()).toBe("tok-good");
+      expect(screen.getAllByText("Ada").length).toBeGreaterThan(0);
+      expect(screen.queryByText(logoutError)).toBeNull();
     } finally { restore(original); }
   });
 });

@@ -80,6 +80,14 @@ try{
  assert.equal((await api("auth",undefined,authorization(signed.token),200,"GET")).user,null);
  const demo=await api("auth",{action:"demo"},json);
  assert.equal(demo.demo,true);
+ // Same-origin logout selects only the explicit session, not another bearer
+ // or ambient cookie. The original owner and independent demo stay signed in.
+ const selected=await api("auth",authBody,json);
+ assert.equal(new Set([token,selected.token,demo.token]).size,3);
+ await api("auth",{action:"logout"},{...json,origin:base,"sec-fetch-site":"same-origin",cookie,...authorization(demo.token),"x-dba-session":selected.token});
+ assert.equal((await api("auth",undefined,authorization(selected.token),200,"GET")).user,null);
+ assert.equal((await api("auth",undefined,authorization(token),200,"GET")).user.email,email);
+ assert.equal((await api("auth",undefined,authorization(demo.token),200,"GET")).user.id,demo.user.id);
  await api("auth",{action:"logout"},{...json,...authorization(demo.token)});
  assert.equal((await api("auth",undefined,authorization(demo.token),200,"GET")).user,null);
  // Actual browser preview embedding on a separate local origin. The frame
@@ -119,9 +127,47 @@ try{
    await page.evaluate(async url=>{await fetch(url,{method:"POST",mode:"no-cors",credentials:"include",headers:{"Content-Type":"text/plain"},body:JSON.stringify({name:"Synthetic rejected project"})})},base+"/api/v1/projects").catch(()=>undefined);
    assert.equal(await count(),beforeForeign);
  }
+ // Recover from a deterministic synthetic HTTP failure without touching the
+ // disposable schema or PostgreSQL server. The first logout is fulfilled by
+ // Playwright; the retry reaches the actual production API and fixture DB.
+ await page.goto(sibling+"/preview");
+ const retryFrame=page.frameLocator("iframe");
+ const signOut=retryFrame.getByRole("button",{name:"Sign out",exact:true});
+ const ownerLabel=retryFrame.locator("aside").getByText(email,{exact:true});
+ await ownerLabel.waitFor({state:"visible"});await signOut.waitFor({state:"visible"});
+ const retryChild=await (await page.locator("iframe").elementHandle()).contentFrame();assert.ok(retryChild);
+ const browserToken=await retryChild.evaluate(()=>localStorage.getItem("dba_session_token"));
+ assert.equal(typeof browserToken,"string");assert.ok(browserToken!==token);
+ const beforeLogoutCookie=(await context.cookies(base)).find(c=>c.name==="dba_session");
+ assert.ok(beforeLogoutCookie);
+ let logoutAttempts=0;
+ await context.route(base+"/api/v1/auth",async route=>{
+   const req=route.request();
+   if(req.method()==="POST"&&req.postDataJSON()?.action==="logout"){
+     logoutAttempts++;
+     if(logoutAttempts===1)return route.fulfill({status:503,json:{error:"Unable to revoke session; retry sign-out"}});
+   }
+   return route.fallback();
+ });
+ await signOut.click();
+ const logoutAlert=retryFrame.getByRole("alert").filter({hasText:/sign-out could not be confirmed/i});
+ await logoutAlert.waitFor({state:"visible"});
+ assert.equal(logoutAttempts,1);
+ assert.ok(await retryChild.evaluate(()=>localStorage.getItem("dba_session_token"))===browserToken);
+ assert.ok((await context.cookies(base)).find(c=>c.name==="dba_session")?.value===beforeLogoutCookie.value);
+ assert.equal((await api("auth",undefined,authorization(browserToken),200,"GET")).user.email,email);
+ assert.equal(await ownerLabel.isVisible(),true);
+ const retryLogout=logoutAlert.getByRole("button",{name:"Retry sign-out"});
+ await retryLogout.click();
+ await retryFrame.getByRole("button",{name:"Sign in securely"}).waitFor({state:"visible"});
+ assert.equal(logoutAttempts,2);
+ assert.ok(await retryChild.evaluate(()=>localStorage.getItem("dba_session_token"))===null);
+ assert.equal((await context.cookies(base)).some(c=>c.name==="dba_session"),false);
+ assert.equal((await api("auth",undefined,authorization(browserToken),200,"GET")).user,null);
+ assert.equal((await api("auth",undefined,authorization(token),200,"GET")).user.email,email);
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
  await context.close();await browser.close();browser=null;
- console.log("PASS production request admission: actual Next proxy, synthetic native/signup/login/demo/logout, cookie-only refusal, explicit token verification, embedded own-origin bearer and cookie requests, cross-origin refusal without source data or external requests.");
+ console.log("PASS production request admission: actual Next proxy, synthetic native/signup/login/demo/logout, cookie-only refusal, explicit token verification, selected-session logout, embedded own-origin bearer and cookie requests, cross-origin refusal, synthetic logout failure and real API retry without source data or external requests.");
 } finally {
  await browser?.close();
  if(other)await new Promise(resolve=>other.close(resolve));
