@@ -100,3 +100,4 @@ jobs:
           done
           test "$ready" -eq 1
           node e2e/architecture.e2e.mjs
+          DB_ARCHITECT_CAPTURE_ATOMICITY_FIXTURE=1 node e2e/capture-atomicity.e2e.mjs
