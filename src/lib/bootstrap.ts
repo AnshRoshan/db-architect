@@ -1,5 +1,4 @@
-import { sql } from "drizzle-orm";
-import { db } from "@/db";
+import { withMetadataProbe } from "./metadata-probe";
 
 // Idempotent, self-healing application schema.
 // The app must never depend on an out-of-band `drizzle-kit push` to be usable:
@@ -218,12 +217,12 @@ CREATE INDEX IF NOT EXISTS blueprints_project_idx ON redesign_blueprints (projec
 
 export function ensureSchema(): Promise<void> {
   if (!bootstrapPromise) {
-    bootstrapPromise = (async () => {
-      await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pgcrypto`).catch(() => undefined);
-      await db.execute(sql.raw(DDL));
-    })().catch((error) => {
+    bootstrapPromise = withMetadataProbe(async (query) => {
+      await query("CREATE EXTENSION IF NOT EXISTS pgcrypto").catch(() => undefined);
+      await query(DDL);
+    }).catch((error) => {
       bootstrapPromise = null;
-      throw error;
+      throw new Error("The application schema is still initializing. Retry in a moment.", { cause: error });
     });
   }
   return bootstrapPromise;
