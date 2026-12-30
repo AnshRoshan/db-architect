@@ -55,9 +55,16 @@ errors, grants, passwords or model output.
 
 ## Scope and limitations
 
-MySQL's schemas are databases. Visibility in discovery follows the scanner's
-metadata privileges. This verifies selection of known permitted databases,
-not an inventory of all databases on the server. Current MySQL captures do
+MySQL's schemas are databases. Live transformation previews qualify each sampled
+entity by its recorded database namespace, not the connection's default database.
+An empty or missing namespace is rejected instead of silently sampling the wrong
+database. An imported model therefore needs the actual source namespace before
+live preview. The mocked-driver regression verifies the exact query for this
+boundary; the disposable metadata scanner still has no permission to read rows.
+
+Visibility in discovery follows the scanner's metadata privileges. This verifies
+selection of known permitted databases, not an inventory of all databases on
+the server. Current MySQL captures do
 not establish comprehensive excluded/missing namespace coverage; do not
 infer complete evidence simply because selected entities were returned.
 InnoDB row counts are estimates. The fixture does not assert expression or

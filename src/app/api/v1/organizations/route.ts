@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, organizationMembers, users } from "@/db/schema";
 import { apiError, hashPassword, requireProject, requireUser, Role, userOrganizations } from "@/lib/auth";
@@ -41,7 +41,19 @@ export async function POST(req: Request) {
     }
     const existing = await db.select().from(organizationMembers).where(and(eq(organizationMembers.orgId, access.project.orgId), eq(organizationMembers.userId, invited.id))).limit(1);
     if (existing.length) {
-      await db.update(organizationMembers).set({ role }).where(eq(organizationMembers.id, existing[0].id));
+      if (existing[0].role === "owner") {
+        if (role !== "owner") return NextResponse.json({ error: "Transfer ownership before changing the owner" }, { status: 400 });
+        // An owner reassigning the same owner role is an idempotent no-op.
+        return NextResponse.json({ ok: true, member: { email, role }, temporaryPassword }, { status: 201 });
+      }
+      // Keep the owner guard in the write predicate: the selected member
+      // could have been promoted by a different request since the read.
+      const updated = await db.update(organizationMembers).set({ role }).where(and(
+        eq(organizationMembers.id, existing[0].id),
+        eq(organizationMembers.orgId, access.project.orgId),
+        ne(organizationMembers.role, "owner"),
+      )).returning({ id: organizationMembers.id });
+      if (!updated.length) return NextResponse.json({ error: "Membership changed; reload and retry" }, { status: 409 });
     } else {
       await db.insert(organizationMembers).values({ orgId: access.project.orgId, userId: invited.id, role });
     }
@@ -62,7 +74,12 @@ export async function DELETE(req: Request) {
     const rows = await db.select().from(organizationMembers).where(and(eq(organizationMembers.id, memberId), eq(organizationMembers.orgId, access.project.orgId))).limit(1);
     if (!rows.length) return NextResponse.json({ error: "Member not found" }, { status: 404 });
     if (rows[0].role === "owner") return NextResponse.json({ error: "Transfer ownership before removing the owner" }, { status: 400 });
-    await db.delete(organizationMembers).where(eq(organizationMembers.id, memberId));
+    const removed = await db.delete(organizationMembers).where(and(
+      eq(organizationMembers.id, memberId),
+      eq(organizationMembers.orgId, access.project.orgId),
+      ne(organizationMembers.role, "owner"),
+    )).returning({ id: organizationMembers.id });
+    if (!removed.length) return NextResponse.json({ error: "Membership changed; reload and retry" }, { status: 409 });
     await audit(access.project.id, actor.email, "member.remove", "member", memberId, {});
     return NextResponse.json({ ok: true });
   } catch (e) {
