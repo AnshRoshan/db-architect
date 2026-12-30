@@ -140,7 +140,7 @@ describe("end-to-end auth flow (the login→logout regression)", () => {
 
 describe("confirmed sign-out", () => {
   const logoutError = "Sign-out could not be confirmed. Retry.";
-  const logoutButton = () => screen.getByRole("button", { name: "Sign out", exact: true });
+  const logoutButton = () => screen.getByRole("button", { name: "Sign out" });
   function routes(logout: Handler, recover = false) {
     const fallback = mockServer({ projects: "ok" });
     return (url: string): Handler => init => {
