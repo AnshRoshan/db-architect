@@ -139,7 +139,13 @@ metadata network membership with no IPv4 default route, relay-only access
 network membership and no relay credentials, isolation from a separate
 internal-network sentinel (not all host/DNS paths),
 no runtime-secret leakage in the built app image,
-and container recreation with preserved metadata. Cleanup removes only that
+and container recreation with preserved metadata. The CI-only logical backup drill
+restores the synthetic metadata to a separate disposable database, checks owner
+and non-superuser permissions, compares scoped metadata fingerprints before and
+after, and removes only its newly created restore database and private archive.
+It does not schedule production backups, verify connector credential decryption,
+or replace off-host retention and a tested recovery plan preserving the seal key.
+Cleanup removes only that
 generated CI project's disposable data. It performs no image/package
 publication, provider requests, source queries, or hosted deployment.
 
