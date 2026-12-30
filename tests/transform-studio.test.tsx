@@ -6,17 +6,19 @@ import TransformStudio from "../src/components/transform-studio";
 
 const fetchMock = vi.fn();
 const model = { engine: "postgres", database: "fixture", entities: [{ name: "app.orders", shortName: "orders" }] };
-const props = { scanId: "scan", projectId: "project", canWrite: true, model, onOpenScan: vi.fn(), notify: vi.fn() };
+const props = { scanId: "scan", projectId: "project", canWrite: true, model, onOpenScan: vi.fn(), onReviewSavedVersions: vi.fn(), notify: vi.fn() };
 const plan = (label: string, targetEngine: string) => ({ plan: { targetEngine, sourceEngine: "postgres", ddl: label, stats: { sourceEntities: 1, targetEntities: 1, fieldsMapped: 1, lossy: 0, embedded: 0, risks: 0, warnings: 0 }, decisions: [{ kind: "info", title: label, detail: "fixture" }], mappings: [], warnings: [], risks: [], runbook: [], validationQueries: [], etlScript: "" } });
-let pending: Array<{ body: Record<string, unknown>; signal?: AbortSignal; resolve: (r: Response) => void }>;
+let pending: Array<{ body: Record<string, unknown>; signal?: AbortSignal; resolve: (r: Response) => void; reject: (e: Error) => void }>;
 beforeEach(() => {
   pending = [];
   fetchMock.mockReset().mockImplementation((_url, init) => {
     if (init?.method !== "POST") return Promise.resolve(Response.json({ connections: [{ id: "conn", name: "Fixture", engine: "postgres", status: "ready", hasCredentials: true }] }));
-    return new Promise<Response>(resolve => pending.push({ body: JSON.parse(init.body), signal: init.signal, resolve }));
+    return new Promise<Response>((resolve, reject) => pending.push({ body: JSON.parse(init.body), signal: init.signal, resolve, reject }));
   });
   vi.stubGlobal("fetch", fetchMock);
   props.notify.mockClear();
+  props.onReviewSavedVersions.mockClear();
+  props.onOpenScan.mockClear();
   Object.defineProperty(window, "matchMedia", { configurable: true, value: vi.fn().mockImplementation((q: string) => ({ matches: true, media: q, onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() })) });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -78,4 +80,65 @@ it("does not attach a completed save to a newer displayed plan", async () => {
   expect(screen.queryByRole("button", { name: "Open target diagram" })).toBeNull();
   expect(await screen.findByRole("button", { name: "Save as version" })).toBeTruthy();
   expect(props.notify).not.toHaveBeenCalled();
+});
+
+
+it.each([
+  ["transport rejection", () => pending[1].reject(new TypeError("network failed"))],
+  ["server failure", () => pending[1].resolve(Response.json({ error: "server error" }, { status: 500 }))],
+  ["malformed acknowledgement", () => pending[1].resolve(new Response("not JSON"))],
+  ["missing saved ID", () => pending[1].resolve(Response.json({ saved: {} }))],
+  ["contradictory HTTP result", () => pending[1].resolve(Response.json({ saved: { scanId: "unexpected" } }, { status: 503 }))],
+] as const)("guides to existing versions with no repeat save after %s", async (_label, fail) => {
+  render(<TransformStudio {...props} />);
+  await count(1);
+  await resolve(0, plan("current plan", "mongodb"));
+  fireEvent.click(screen.getByRole("button", { name: "Target schema" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save as version" }));
+  await count(2);
+  await act(async () => fail());
+  expect(screen.getByRole("alert").textContent).toContain("Save could not be confirmed");
+  expect(screen.getByRole("alert").textContent).toContain("may create a duplicate");
+  const save = screen.getByRole("button", { name: "Save as version" });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(save);
+  fireEvent.click(screen.getByRole("button", { name: "Review saved versions" }));
+  expect(pending.filter(r => r.body.save === true)).toHaveLength(1);
+  expect(props.onReviewSavedVersions).toHaveBeenCalledOnce();
+  expect(props.notify).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Open target diagram" })).toBeNull();
+});
+
+it("shows a pre-persistence rejection separately and permits a deliberate corrected repeat", async () => {
+  render(<TransformStudio {...props} />);
+  await count(1);
+  await resolve(0, plan("current plan", "mongodb"));
+  fireEvent.click(screen.getByRole("button", { name: "Target schema" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save as version" }));
+  await count(2);
+  await act(async () => pending[1].resolve(Response.json({ error: "Invalid target" }, { status: 400 })));
+  expect(screen.getByRole("alert").textContent).toContain("Save rejected: Invalid target");
+  expect(screen.queryByRole("button", { name: "Review saved versions" })).toBeNull();
+  expect((screen.getByRole("button", { name: "Save as version" }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Save as version" }));
+  await count(3);
+  await resolve(2, { saved: { scanId: "confirmed-id" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Open target diagram" }));
+  expect(props.onOpenScan).toHaveBeenCalledWith("confirmed-id");
+});
+
+it("does not expose stale save guidance on a replacement plan", async () => {
+  render(<TransformStudio {...props} />);
+  await count(1);
+  await resolve(0, plan("initial", "mongodb"));
+  fireEvent.click(screen.getByRole("button", { name: "Target schema" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save as version" }));
+  await count(2);
+  fireEvent.click(screen.getByRole("button", { name: /MySQL/ }));
+  await count(3);
+  await resolve(2, plan("replacement", "mysql"));
+  await act(async () => pending[1].reject(new Error("offline")));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect((await screen.findByRole("button", { name: "Save as version" }) as HTMLButtonElement).disabled).toBe(false);
 });

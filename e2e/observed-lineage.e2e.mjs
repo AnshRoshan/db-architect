@@ -27,7 +27,7 @@ async function freePort(){const s=net.createServer();s.listen(0,"127.0.0.1");awa
 const pgPort=await freePort();let appPort=await freePort();while(appPort===pgPort)appPort=await freePort();
 const base="http://127.0.0.1:"+appPort,appUrl="postgresql://fixture_admin:"+dbPass+"@127.0.0.1:"+pgPort+"/postgres";
 const data=path.join(dir,"data");let browser=null,app=null,log=null,started=false;
-const checks=[],external=[],unexpected=[],localRequests=[],errors=[];let localOnly=false,transformScan=null;
+const checks=[],external=[],unexpected=[],localRequests=[],errors=[];let localOnly=false,transformScan=null,transformSaving=false,transformSaveRequests=0;
 const timeout=30000, namespace="fixture-private-external-namespace", schema="https://openlineage.io/spec/1-0-5/OpenLineage.json#/definitions/RunEvent";
 const hidden="PRIVATE_LINEAGE_SENTINEL";
 const declared=(state,at,sets={})=>({schemaURL:schema,eventType:state,eventTime:at,producer:"https://example.invalid/"+hidden,
@@ -59,7 +59,12 @@ try{
     if(u.origin!==base){external.push(u.origin);return route.abort();}
     if(u.pathname.startsWith("/api/")){
       if(localOnly){localRequests.push(`${r.method()} ${u.pathname}`);return route.abort();}
-      const transformPlan=transformScan&&r.method()==="POST"&&u.pathname==="/api/v1/transform"&&(()=>{try{const b=r.postDataJSON();return b.scanId===transformScan&&b.action==="plan"&&!b.save;}catch{return false;}})();
+      const transformPlan=transformScan&&r.method()==="POST"&&u.pathname==="/api/v1/transform"&&(()=>{try{
+        const b=r.postDataJSON();
+        if(b.scanId!==transformScan||b.action!=="plan")return false;
+        if(!b.save)return true;
+        return transformSaving&&b.save===true&&b.targetEngine==="mysql"&&++transformSaveRequests<=2;
+      }catch{return false;}})();
       const transformConnections=transformScan&&r.method()==="GET"&&u.pathname==="/api/v1/connections";
       if(!transformPlan&&!transformConnections&&deniedApi(r.method(),u.pathname)){unexpected.push(`${r.method()} ${u.pathname}`);return route.abort();}
     }else if(r.method()!=="GET"&&r.method()!=="HEAD"){unexpected.push(r.method());return route.abort();}
@@ -158,7 +163,7 @@ try{
   localOnly=false;transformScan=b.scanId;
   await page.evaluate(()=>{
     const original=window.fetch;
-    window.__transformFixture={};
+    window.__transformFixture={savedIds:[]};
     window.fetch=async function(input,init){
       const url=new URL(typeof input==="string"?input:input instanceof Request?input.url:input.href,location.href);
       if(url.origin!==location.origin||url.pathname!=="/api/v1/transform"||init?.method!=="POST")return original.call(this,input,init);
@@ -167,6 +172,13 @@ try{
       const response=await original.call(this,input,{...init,signal:undefined});
       const bytes=await response.arrayBuffer();
       const parsed=JSON.parse(new TextDecoder().decode(bytes));
+      if(body.save===true){
+        // Capture an actual successful response from the disposable metadata
+        // app, then lose only the first acknowledgement before the UI sees it.
+        if(!response.ok||typeof parsed.saved?.scanId!=="string")throw Error("Synthetic transform save did not persist");
+        fixture.savedIds.push(parsed.saved.scanId);
+        if(fixture.savedIds.length===1)throw Error("Synthetic acknowledgement lost after successful save");
+      }
       if(body.targetEngine==="mongodb"&&!fixture.held){
         fixture.held=true;
         return new Promise(resolve=>{fixture.release=()=>{resolve(new Response(bytes,{status:response.status,headers:response.headers}));queueMicrotask(()=>{fixture.delivered=true;});};});
@@ -190,7 +202,54 @@ try{
     await page.waitForTimeout(150);
     assert.equal(await page.locator("main pre").textContent(),expected);
     status("actual Transform planning response cannot overwrite newer target");
+
+    // The original source capture and target are already established. Only
+    // synthetic metadata saves for this exact scan and MySQL may pass the
+    // fixture's existing network guard, capped at two intentional requests.
+    const beforeDesigns=(await api("/api/v1/dashboard?projectId="+p.id)).recentScans.filter(s=>s.source==="transform");
+    assert.equal(beforeDesigns.length,0);
+    transformSaving=true;
+    const save=page.getByRole("button",{name:/^Save as version$/});
+    await save.click();
+    const notice=page.getByRole("alert").filter({hasText:"Save could not be confirmed"});
+    await show(notice);assert.match(await notice.innerText(),/may already be saved/);
+    assert.ok(await save.isDisabled());
+    assert.equal(transformSaveRequests,1);
+    const [firstId]=await page.evaluate(()=>window.__transformFixture.savedIds);
+    assert.ok(firstId&&firstId!==b.scanId);
+    const persistedFirst=await api("/api/v1/scans/"+firstId);
+    assert.equal(persistedFirst.version.model.engine,"mysql");
+    const persistedDesigns=async()=>(await api("/api/v1/dashboard?projectId="+p.id)).recentScans.filter(s=>s.source==="transform").map(s=>s.id).sort();
+    assert.deepEqual(await persistedDesigns(),[firstId]);
+
+    await notice.getByRole("button",{name:/^Review saved versions$/}).click();
+    await show(page.getByRole("heading",{name:/^Schema versions$/}));
+    const designs=page.getByRole("button",{name:/Transform design/});
+    await show(designs.filter({hasText:firstId.slice(0,8)}));
+    assert.equal(await designs.count(),1);
+    assert.equal(transformSaveRequests,1);
+    assert.deepEqual(await persistedDesigns(),[firstId]);
+
+    // Intentionally revisit the source and start a fresh design. History's
+    // refresh may select the newest capture, so pin the original import.
+    await version.selectOption(b.scanId);
+    await page.getByRole("button",{name:/^Transform$/}).click();
+    await page.getByRole("button",{name:/MySQL/}).click();
+    await page.getByRole("button",{name:/^Target schema$/}).click();
+    await show(page.getByText("MySQL DDL",{exact:true}));
+    await show(save);
+    assert.ok(await save.isEnabled());
+    assert.equal(transformSaveRequests,1);
+    await save.click();
+    await show(page.getByRole("button",{name:/^Open target diagram$/}));
+    const savedIds=await page.evaluate(()=>window.__transformFixture.savedIds);
+    assert.equal(savedIds.length,2);assert.notEqual(savedIds[1],firstId);
+    assert.equal(transformSaveRequests,2);
+    assert.deepEqual(await persistedDesigns(),[...savedIds].sort());
+    assert.equal((await api("/api/v1/scans/"+savedIds[1])).version.model.engine,"mysql");
+    status("actual Transform save acknowledged by server but lost to browser: save blocked, History shows one persisted design, intentional fresh save creates a second");
   }finally{
+    transformSaving=false;
     await page.evaluate(()=>window.__restoreTransformFixture());
     transformScan=null;
   }

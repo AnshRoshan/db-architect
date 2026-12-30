@@ -92,7 +92,22 @@ export async function runCatalogBrowserScenarios(browser,base){
   async function release(){await page.evaluate(()=>window.__catalogFixtureHold.release());await page.waitForFunction(()=>window.__catalogFixtureHold.delivered,undefined,{timeout});await page.waitForTimeout(150);}
   const ddl=(field,type)=>`CREATE SCHEMA app;\nCREATE TABLE app.aaa_decoy(id integer PRIMARY KEY);\nCREATE TABLE app.orders(id integer PRIMARY KEY, ${field} ${type});\nCOMMENT ON TABLE app.orders IS '${hidden}';`;
   try{
-    await page.goto(base+"/app#explorer");await page.getByRole("button",{name:"Explore the demo workspace"}).click({timeout});await show(receipt);
+    await page.goto(base+"/app#explorer");await page.getByRole("button",{name:"Explore the demo workspace"}).click({timeout});
+    // This context reuses the disposable demo account, not the preceding
+    // scenario's current capture. Its newest project may now contain an
+    // unattached Transform design with no ready receipt. Pin the original
+    // demo project and backed capture instead of assuming implicit ordering.
+    await show(project);
+    const demoProjects=(await api("/api/v1/projects")).projects.filter(p=>p.name==="Commerce platform");
+    assert.equal(demoProjects.length,1);
+    const demoId=demoProjects[0].id;
+    const demoDashboard=await api("/api/v1/dashboard?projectId="+demoId);
+    const demoCapture=demoDashboard.recentScans.find(s=>s.id===demoDashboard.latestScanId&&s.dataStoreId);
+    assert.ok(demoCapture);
+    const demoDetail=await api("/api/v1/scans/"+demoCapture.id);
+    assert.equal(demoDetail.captureManifest?.status,"ready");
+    await project.selectOption(demoId);await show(version);await version.selectOption(demoCapture.id);
+    await show(receipt.filter({hasText:demoDetail.captureManifest.fingerprint.sha256.slice(0,12)}));
     const p=(await api("/api/v1/projects",{name:"Catalog synthetic cross-store",engine:"postgres"})).project;
     const q=(await api("/api/v1/projects",{name:"Catalog synthetic isolated",engine:"postgres"})).project;
     const capture=(name,database,content,projectId=p.id)=>api("/api/v1/import",{projectId,filename:`${database}.sql`,engine:"postgres",database,storeName:name,storeRole:"service",label:name,content});
