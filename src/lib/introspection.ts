@@ -317,12 +317,16 @@ export async function samplePostgres(cfg: PgConnConfig, e: SampleEntity, limit: 
 }
 
 export async function sampleMysql(cfg: MysqlConnConfig, e: SampleEntity, limit: number, where?: SampleWhere): Promise<Row[]> {
+  // MySQL namespaces are database names. A multi-database capture may point
+  // at a different database than the connection default; never silently use
+  // the default for a missing captured namespace.
+  if (typeof e.namespace !== "string" || !e.namespace) throw new Error("MySQL row sampling requires an exact entity database namespace.");
   const conn = await mysqlConnect(cfg);
   const id = (s: string) => "`" + s.replace(/`/g, "``") + "`";
   try {
     await conn.query("SET SESSION TRANSACTION READ ONLY");
     const params: unknown[] = [];
-    let text = `SELECT * FROM ${id(cfg.database)}.${id(e.shortName)}`;
+    let text = `SELECT * FROM ${id(e.namespace)}.${id(e.shortName)}`;
     if (where) { text += ` WHERE ${id(where.column)} IN (?)`; params.push(where.values); }
     text += ` LIMIT ${Math.max(1, Math.min(limit, 50))}`;
     const [rows] = await conn.query(text, params);

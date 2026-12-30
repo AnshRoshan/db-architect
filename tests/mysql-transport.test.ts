@@ -56,3 +56,33 @@ it("refuses denied saved configs before opening any socket and never retries or 
   expect(driver.create).toHaveBeenCalledTimes(2);
   for (const [options] of driver.create.mock.calls) expect(options.ssl).toEqual({ rejectUnauthorized:true, verifyIdentity:true });
 });
+
+it("samples the captured MySQL database, not the connection's default", async () => {
+  driver.create.mockResolvedValue({ query: driver.query, end: driver.end });
+  driver.end.mockResolvedValue(undefined);
+  driver.query.mockImplementation(async (sql: string) => {
+    if (sql.startsWith("SET ")) return [[]];
+    if (sql.includes("`fixtures`.`orders`")) return [[{ marker: "default" }]];
+    if (sql.includes("`secondary`.`orders`")) return [[{ marker: "captured" }]];
+    return [[{ marker: "escaped" }]];
+  });
+  await expect(adapter.sample(cfg, entity, 1)).resolves.toEqual([{ marker: "default" }]);
+  await expect(adapter.sample(cfg, { ...entity, name: "secondary.orders", namespace: "secondary" }, 1)).resolves.toEqual([{ marker: "captured" }]);
+  const filtered = await adapter.sample(cfg, { name: "odd`db.order`s", namespace: "odd`db", shortName: "order`s" }, 100, { column: "fk`id", values: ["fixture'row"] });
+  expect(filtered).toEqual([{ marker: "escaped" }]);
+  const selects = driver.query.mock.calls.filter(([sql]) => String(sql).startsWith("SELECT "));
+  expect(selects).toEqual([
+    ["SELECT * FROM `fixtures`.`orders` LIMIT 1", []],
+    ["SELECT * FROM `secondary`.`orders` LIMIT 1", []],
+    ["SELECT * FROM `odd``db`.`order``s` WHERE `fk``id` IN (?) LIMIT 50", [["fixture'row"]]],
+  ]);
+  expect(driver.create).toHaveBeenCalledTimes(3);
+  expect(driver.end).toHaveBeenCalledTimes(3);
+});
+
+it("refuses missing or empty MySQL entity namespace before opening a source connection", async () => {
+  for (const namespace of ["", undefined]) {
+    await expect(adapter.sample(cfg, { ...entity, namespace } as typeof entity, 1)).rejects.toThrow("exact entity database namespace");
+  }
+  expect(driver.create).not.toHaveBeenCalled();
+});
