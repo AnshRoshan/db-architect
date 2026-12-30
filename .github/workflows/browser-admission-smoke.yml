@@ -11,6 +11,7 @@ on:
       - 'e2e/observed-lineage.e2e.mjs'
       - 'e2e/project-catalog.browser.mjs'
       - 'e2e/workload-windows.e2e.mjs'
+      - 'src/components/transform-studio.tsx'
       - 'src/components/views/workload-view.tsx'
       - 'src/components/views/workload-aggregate-view.tsx'
       - 'src/lib/workload-aggregate.ts'

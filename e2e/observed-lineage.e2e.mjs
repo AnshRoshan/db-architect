@@ -27,7 +27,7 @@ async function freePort(){const s=net.createServer();s.listen(0,"127.0.0.1");awa
 const pgPort=await freePort();let appPort=await freePort();while(appPort===pgPort)appPort=await freePort();
 const base="http://127.0.0.1:"+appPort,appUrl="postgresql://fixture_admin:"+dbPass+"@127.0.0.1:"+pgPort+"/postgres";
 const data=path.join(dir,"data");let browser=null,app=null,log=null,started=false;
-const checks=[],external=[],unexpected=[],localRequests=[],errors=[];let localOnly=false;
+const checks=[],external=[],unexpected=[],localRequests=[],errors=[];let localOnly=false,transformScan=null;
 const timeout=30000, namespace="fixture-private-external-namespace", schema="https://openlineage.io/spec/1-0-5/OpenLineage.json#/definitions/RunEvent";
 const hidden="PRIVATE_LINEAGE_SENTINEL";
 const declared=(state,at,sets={})=>({schemaURL:schema,eventType:state,eventTime:at,producer:"https://example.invalid/"+hidden,
@@ -59,7 +59,9 @@ try{
     if(u.origin!==base){external.push(u.origin);return route.abort();}
     if(u.pathname.startsWith("/api/")){
       if(localOnly){localRequests.push(`${r.method()} ${u.pathname}`);return route.abort();}
-      if(deniedApi(r.method(),u.pathname)){unexpected.push(`${r.method()} ${u.pathname}`);return route.abort();}
+      const transformPlan=transformScan&&r.method()==="POST"&&u.pathname==="/api/v1/transform"&&(()=>{try{const b=r.postDataJSON();return b.scanId===transformScan&&b.action==="plan"&&!b.save;}catch{return false;}})();
+      const transformConnections=transformScan&&r.method()==="GET"&&u.pathname==="/api/v1/connections";
+      if(!transformPlan&&!transformConnections&&deniedApi(r.method(),u.pathname)){unexpected.push(`${r.method()} ${u.pathname}`);return route.abort();}
     }else if(r.method()!=="GET"&&r.method()!=="HEAD"){unexpected.push(r.method());return route.abort();}
     return route.continue();
   });
@@ -151,6 +153,48 @@ try{
   await page.evaluate(()=>{const release=window.__lineageFixtureRead;window.__lineageFixtureRead=null;release();});await page.waitForFunction(()=>window.__lineageFixtureSettled===true,undefined,{timeout});await page.waitForTimeout(100);await hiddenLocator(report);assert.equal(await download.count(),0);
   await importFile(events("shop","sales.renewed_orders"));await show(report);const renewed=await exportReport(db,2);assert.ok(renewed.runs[0].edges.some(e=>e.name==="sales.renewed_orders"));assert.notEqual(renewed.scope.receiptSha256,result.scope.receiptSha256);
   status("delayed file read discarded on clear and exact capture switch; new receipt binds only new objects");
+  // Hold a completed, genuine planning response after the request has reached
+  // the isolated metadata app; simulate a transport that ignores abort.
+  localOnly=false;transformScan=b.scanId;
+  await page.evaluate(()=>{
+    const original=window.fetch;
+    window.__transformFixture={};
+    window.fetch=async function(input,init){
+      const url=new URL(typeof input==="string"?input:input instanceof Request?input.url:input.href,location.href);
+      if(url.origin!==location.origin||url.pathname!=="/api/v1/transform"||init?.method!=="POST")return original.call(this,input,init);
+      const body=JSON.parse(init.body);
+      const fixture=window.__transformFixture;
+      const response=await original.call(this,input,{...init,signal:undefined});
+      const bytes=await response.arrayBuffer();
+      const parsed=JSON.parse(new TextDecoder().decode(bytes));
+      if(body.targetEngine==="mongodb"&&!fixture.held){
+        fixture.held=true;
+        return new Promise(resolve=>{fixture.release=()=>{resolve(new Response(bytes,{status:response.status,headers:response.headers}));queueMicrotask(()=>{fixture.delivered=true;});};});
+      }
+      if(body.targetEngine==="mysql")fixture.mysqlDdl=parsed.plan?.ddl;
+      return new Response(bytes,{status:response.status,headers:response.headers});
+    };
+    window.__restoreTransformFixture=()=>{window.fetch=original;};
+  });
+  try {
+    await page.getByRole("button",{name:"Transform",exact:true}).click();
+    await page.waitForFunction(()=>typeof window.__transformFixture.release==="function",undefined,{timeout});
+    await page.getByRole("button",{name:/MySQL/}).click();
+    await page.waitForFunction(()=>typeof window.__transformFixture.mysqlDdl==="string",undefined,{timeout});
+    await page.getByRole("button",{name:"Target schema",exact:true}).click();
+    await show(page.getByText("MySQL DDL",{exact:true}));
+    const expected=await page.evaluate(()=>window.__transformFixture.mysqlDdl);
+    assert.equal(await page.locator("main pre").textContent(),expected);
+    await page.evaluate(()=>window.__transformFixture.release());
+    await page.waitForFunction(()=>window.__transformFixture.delivered,undefined,{timeout});
+    await page.waitForTimeout(150);
+    assert.equal(await page.locator("main pre").textContent(),expected);
+    status("actual Transform planning response cannot overwrite newer target");
+  }finally{
+    await page.evaluate(()=>window.__restoreTransformFixture());
+    transformScan=null;
+  }
+  await page.getByRole("button",{name:"Explorer",exact:true}).click();
   localOnly=false;const redisDetail=await api(`/api/v1/scans/${redis.id}`);assert.equal(redisDetail.version.model.engine,"redis");
   await project.selectOption(demoProject);await show(version);await version.selectOption(redis.id);
   await show(page.locator("main").getByText(redisDetail.version.model.database,{exact:true}).first());await hiddenLocator(summary);
