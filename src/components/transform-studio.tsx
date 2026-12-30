@@ -20,7 +20,7 @@ const ACTION_STYLE: Record<string, string> = { copy: "bg-muted text-ink-muted", 
 
 function triggerDownload(name: string, text: string) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 
-export default function TransformStudio({ scanId, projectId, canWrite, model, initialTarget, onOpenScan, notify }: { scanId: string; projectId: string; canWrite: boolean; model: StudioModel | null; initialTarget?: string; onOpenScan: (scanId: string) => void; notify: (text: string, kind?: "success" | "error") => void }) {
+export default function TransformStudio({ scanId, projectId, canWrite, model, initialTarget, onOpenScan, onReviewSavedVersions, notify }: { scanId: string; projectId: string; canWrite: boolean; model: StudioModel | null; initialTarget?: string; onOpenScan: (scanId: string) => void; onReviewSavedVersions: () => void; notify: (text: string, kind?: "success" | "error") => void }) {
   const source = model?.engine as Engine | undefined;
   const [target, setTarget] = useState<Engine | null>(null);
   const [opts, setOpts] = useState<Opts>({ embed: "auto", camelCase: true, arrays: "child_table", nested: "flatten", targetNamespace: "" });
@@ -30,6 +30,7 @@ export default function TransformStudio({ scanId, projectId, canWrite, model, in
   const [tab, setTab] = useState<Tab>("decisions");
   const [saved, setSaved] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<{ kind: "unconfirmed" | "rejected"; text: string } | null>(null);
   const [conns, setConns] = useState<Conn[]>([]);
   const [mode, setMode] = useState<"synthetic" | "live">("synthetic");
   const [connId, setConnId] = useState("");
@@ -62,13 +63,15 @@ export default function TransformStudio({ scanId, projectId, canWrite, model, in
   const planKey = JSON.stringify([scanId, projectId, source, initialTarget, target, canWrite, optsKey]);
   const previewKey = JSON.stringify([planKey, mode, connId, limit, mask, consent]);
   const planEpoch = useRef(0);
+  const savingEpoch = useRef<number | null>(null);
   const previewEpoch = useRef(0);
   const plan = planResult?.key === planKey ? planResult.plan : null;
   // Invalidate before paint, including A → B → A and unmount. Aborting a
   // request is not sufficient: a response may already be queued.
   useLayoutEffect(() => {
     ++planEpoch.current;
-    setPlanResult(null); setSaved(null); setSaving(false); setErr("");
+    savingEpoch.current = null;
+    setPlanResult(null); setSaved(null); setSaving(false); setSaveNotice(null); setErr("");
     setLoading(Boolean(scanId && target && source && source !== "redis"));
     return () => { ++planEpoch.current; };
   }, [planKey, scanId, source, target]);
@@ -92,13 +95,34 @@ export default function TransformStudio({ scanId, projectId, canWrite, model, in
   }, [planKey, scanId, source, target, opts]);
 
   async function save() {
-    if (!target || !plan || !canWrite || saving) return;
+    if (!target || !plan || !canWrite || savingEpoch.current !== null || saved || saveNotice?.kind === "unconfirmed") return;
     const epoch = planEpoch.current;
-    setSaving(true);
-    const r = await fetch("/api/v1/transform", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "plan", scanId, targetEngine: target, options: { ...opts, targetNamespace: opts.targetNamespace || undefined }, save: true, label: `${engineLabel(source ?? "")} → ${engineLabel(target)} design` }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach the server" }));
+    savingEpoch.current = epoch;
+    setSaving(true); setSaveNotice(null);
+    let confirmedId: string | null = null;
+    let rejection: string | null = null;
+    try {
+      const response = await fetch("/api/v1/transform", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "plan", scanId, targetEngine: target, options: { ...opts, targetNamespace: opts.targetNamespace || undefined }, save: true, label: `${engineLabel(source ?? "")} → ${engineLabel(target)} design` }) });
+      const body = await response.json();
+      // These route statuses reflect validation/auth/access before persistence.
+      // A server/transport error can instead arrive after the commit.
+      if (!response.redirected && response.ok && !body?.error && typeof body?.saved?.scanId === "string" && body.saved.scanId.trim()) {
+        confirmedId = body.saved.scanId;
+      } else if (!response.redirected && [400, 401, 403, 404].includes(response.status) && typeof body?.error === "string" && body.error.trim() && !body.saved) {
+        rejection = body.error;
+      }
+    } catch { /* Unavailable acknowledgement does not prove that the save failed. */ }
     if (epoch !== planEpoch.current) return;
+    savingEpoch.current = null;
     setSaving(false);
-    if (r.saved) { setSaved(r.saved.scanId); notify("Target design saved as a new schema version — open it in Diagram, Analysis or Diff"); } else notify(r.error ?? "Could not save", "error");
+    if (confirmedId) {
+      setSaved(confirmedId);
+      notify("Target design saved as a new schema version — open it in Diagram, Analysis or Diff");
+    } else if (rejection) {
+      setSaveNotice({ kind: "rejected", text: `Save rejected: ${rejection}` });
+    } else {
+      setSaveNotice({ kind: "unconfirmed", text: "Save could not be confirmed. The design may already be saved. Review schema versions in History before saving again; another save may create a duplicate." });
+    }
   }
   async function runPreview() {
     if (!target || !plan || previewing || (mode === "live" && (!canWrite || !connId || !consent))) return;
@@ -149,6 +173,8 @@ export default function TransformStudio({ scanId, projectId, canWrite, model, in
 
       {err && <div className="flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-700 dark:text-red-300"><AlertTriangle size={18} className="mt-0.5 shrink-0" />{err}</div>}
 
+      {plan && saveNotice && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-ink"><span>{saveNotice.text}</span>{saveNotice.kind === "unconfirmed" && <button type="button" onClick={onReviewSavedVersions} className="rounded-xl border border-line bg-elevated px-3 py-2 text-sm font-semibold">Review saved versions</button>}</div>}
+
       {plan && !err && <>
         <motion.div initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: .06 } } }} className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {[["Entities", `${plan.stats.sourceEntities} → ${plan.stats.targetEntities}`, "slate"], ["Fields mapped", plan.stats.fieldsMapped, "slate"], ["Lossy conversions", plan.stats.lossy, plan.stats.lossy ? "amber" : "emerald"], ["Embedded", plan.stats.embedded, "indigo"], ["Risks / warnings", `${plan.stats.risks} / ${plan.stats.warnings}`, plan.stats.risks ? "amber" : "emerald"]].map(([l, v, c]) => <motion.div variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } }} key={String(l)} className="surface p-4"><div className="text-[11px] font-semibold text-ink-muted">{l}</div><div className={`mt-1 text-xl font-bold tracking-tight ${c === "amber" ? "text-amber-600" : c === "emerald" ? "text-emerald-600" : c === "indigo" ? "text-indigo-600" : ""}`}>{String(v)}</div></motion.div>)}
@@ -176,7 +202,7 @@ export default function TransformStudio({ scanId, projectId, canWrite, model, in
             </div>}
 
             {tab === "schema" && <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-3 rounded-xl bg-muted p-3.5"><div className="min-w-0 flex-1"><div className="text-sm font-bold">Save this design as a schema version</div><p className="mt-0.5 text-xs text-ink-muted">Creates a new version you can open in Diagram, run Analysis on, or compare with Diff & Migrate. Nothing touches any database.</p></div>{saved ? <button onClick={() => onOpenScan(saved)} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white"><Check size={16} /> Open target diagram</button> : <button disabled={!canWrite || saving} onClick={save} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={15} />} Save as version</button>}</div>
+              <div className="flex flex-wrap items-center gap-3 rounded-xl bg-muted p-3.5"><div className="min-w-0 flex-1"><div className="text-sm font-bold">Save this design as a schema version</div><p className="mt-0.5 text-xs text-ink-muted">Creates a new version you can open in Diagram, run Analysis on, or compare with Diff & Migrate. Nothing touches any database.</p></div>{saved ? <button onClick={() => onOpenScan(saved)} className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white"><Check size={16} /> Open target diagram</button> : <button disabled={!canWrite || saving || saveNotice?.kind === "unconfirmed"} onClick={save} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={15} />} Save as version</button>}</div>
               <Code title={`${engineLabel(plan.targetEngine)} ${plan.targetEngine === "mongodb" ? "script (mongosh)" : "DDL"}`} code={plan.ddl} file={`target-${plan.targetEngine}.${plan.targetEngine === "mongodb" ? "js" : "sql"}`} tall />
             </div>}
 
