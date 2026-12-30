@@ -69,9 +69,20 @@ export async function createSession(userId: string): Promise<string> {
 
 export async function destroySession() {
   const jar = await cookies();
-  const token = (await sessionToken()) ?? jar.get(SESSION_COOKIE)?.value;
-  if (token) await db.delete(sessions).where(eq(sessions.tokenHash, tokenHash(token))).catch(() => undefined);
-  jar.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 0 });
+  const token = await sessionToken();
+  if (token) {
+    // Revocation is idempotent even if the row is already absent, but a
+    // failed database operation is not evidence that the session is gone.
+    await ensureSchema();
+    await db.delete(sessions).where(eq(sessions.tokenHash, tokenHash(token)));
+  }
+  jar.set(SESSION_COOKIE, "", {
+    httpOnly: true,
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
 }
 
 export async function sessionToken(): Promise<string | null> {

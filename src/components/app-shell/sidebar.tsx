@@ -9,11 +9,11 @@ export type NavIcon = React.ComponentType<{ size?: number; className?: string }>
 export interface NavItem { id: string; label: string; icon: NavIcon; badge?: number; isNew?: boolean }
 export interface NavSection { title: string; ids: string[] }
 
-export default function Sidebar({ items, sections, active, onNavigate, collapsed, onCollapse, mobileOpen, onCloseMobile, projectName, orgName, user, onSignOut, onNewProject }: {
+export default function Sidebar({ items, sections, active, onNavigate, collapsed, onCollapse, mobileOpen, onCloseMobile, projectName, orgName, user, onSignOut, signingOut, onNewProject }: {
   items: NavItem[]; sections: NavSection[]; active: string; onNavigate: (id: string) => void;
   collapsed: boolean; onCollapse: () => void; mobileOpen: boolean; onCloseMobile: () => void;
   projectName?: string; orgName?: string; user: { name: string; email: string } | null;
-  onSignOut: () => void; onNewProject: () => void;
+  onSignOut: () => void; signingOut: boolean; onNewProject: () => void;
 }) {
   const byId = new Map(items.map((i) => [i.id, i]));
   return (
@@ -80,7 +80,7 @@ export default function Sidebar({ items, sections, active, onNavigate, collapsed
         </div>
         <div className={`flex items-center gap-2 rounded-xl p-1.5 ${collapsed ? "justify-center" : ""}`}>
           <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-indigo-400 to-violet-500 text-xs font-bold text-white">{user?.name.slice(0, 1).toUpperCase() ?? "?"}</div>
-          {!collapsed && <><div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold">{user?.name}</div><div className="truncate text-[10px] text-slate-500">{user?.email}</div></div><button onClick={onSignOut} title="Sign out" aria-label="Sign out" className="rounded-lg p-1.5 text-slate-500 transition hover:bg-red-500/15 hover:text-red-300"><LogOut size={15} /></button></>}
+          {!collapsed && <><div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold">{user?.name}</div><div className="truncate text-[10px] text-slate-500">{user?.email}</div></div><button onClick={onSignOut} disabled={signingOut} title={signingOut ? "Signing out…" : "Sign out"} aria-label={signingOut ? "Signing out…" : "Sign out"} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-red-500/15 hover:text-red-300 disabled:opacity-60"><LogOut size={15} /></button></>}
         </div>
         {collapsed && <button onClick={onCollapse} title="Expand sidebar" aria-label="Expand sidebar" className="mt-1 grid w-full place-items-center rounded-lg py-1.5 text-slate-500 hover:bg-white/10 hover:text-white"><PanelLeftOpen size={15} /></button>}
       </div>

@@ -58,6 +58,15 @@ type EvidenceIntent = ({ kind: "finding"; id: string } | { kind: "entity"; id: s
 export default function DBArchitect() {
   const [auth, setAuth] = useState<"loading" | "anonymous" | "ready" | "error">("loading");
   const [user, setUser] = useState<Identity | null>(null);
+  const [logoutState, setLogoutState] = useState<"idle" | "pending" | "error">("idle");
+  const logoutAttempt = useRef<object | null>(null);
+  const identityGeneration = useRef(0);
+  const invalidateIdentity = useCallback(() => {
+    identityGeneration.current++;
+    logoutAttempt.current = null;
+    setLogoutState("idle");
+  }, []);
+  useEffect(() => () => { identityGeneration.current++; logoutAttempt.current = null; }, []);
   const [view, setView] = useState<View>("Dashboard");
   const [intent,setIntent]=useState<EvidenceIntent|null>(null);
   const [review,setReview]=useState<GuidedReview|null>(null);
@@ -106,6 +115,7 @@ export default function DBArchitect() {
   // decides signed-in vs signed-out; network errors get one retry and then a
   // recovery screen (never a silent sign-out, never a fake user).
   const loadIdentity = useCallback(async () => {
+    const generation = ++identityGeneration.current;
     const probe = async (): Promise<"error" | Identity | null> => {
       try {
         const r = await fetch("/api/v1/auth", { cache: "no-store" });
@@ -115,16 +125,22 @@ export default function DBArchitect() {
       } catch { return "error"; }
     };
     let result = await probe();
-    if (result === "error") { await new Promise((r) => setTimeout(r, 1200)); result = await probe(); }
+    if (generation !== identityGeneration.current) return;
+    if (result === "error") {
+      await new Promise((r) => setTimeout(r, 1200));
+      if (generation !== identityGeneration.current) return;
+      result = await probe();
+    }
+    if (generation !== identityGeneration.current) return;
     if (result === "error") { setAuth("error"); return; }
     if (result) { setUser(result); setAuth("ready"); } else { clearToken(); setAuth("anonymous"); }
   }, []);
   useEffect(() => { if (auth === "loading") loadIdentity(); }, [auth, loadIdentity]);
   useEffect(() => {
-    const onUnauthorized = () => { cancelReview(); resetScope(); clearToken(); setUser(null); setAuth("anonymous"); };
+    const onUnauthorized = () => { invalidateIdentity(); cancelReview(); resetScope(); clearToken(); setUser(null); setAuth("anonymous"); };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => { window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized); };
-  }, [resetScope,cancelReview]);
+  }, [resetScope,cancelReview,invalidateIdentity]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPaletteOpen((v) => !v); }
@@ -135,9 +151,30 @@ export default function DBArchitect() {
   }, []);
 
   async function logout() {
-    cancelReview(); resetScope();
-    await fetch("/api/v1/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) }).catch(() => undefined);
-    clearToken();
+    if (logoutAttempt.current) return;
+    const attempt = {};
+    const generation = identityGeneration.current;
+    const token = getToken();
+    logoutAttempt.current = attempt;
+    setLogoutState("pending");
+    let confirmed = false;
+    try {
+      const response = await fetch("/api/v1/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
+      confirmed = response.ok && !response.redirected && (await response.json())?.ok === true;
+    } catch { /* A failed or malformed reply cannot confirm revocation. */ }
+    if (logoutAttempt.current !== attempt) return;
+    logoutAttempt.current = null;
+    // An obsolete response must never clear a replacement identity or token.
+    if (generation !== identityGeneration.current || getToken() !== token) {
+      setLogoutState("idle");
+      return;
+    }
+    if (!confirmed) {
+      setLogoutState("error");
+      return;
+    }
+    invalidateIdentity();
+    cancelReview(); resetScope(); clearToken();
     setUser(null); setAuth("anonymous");
   }
   function switchProject(id: string) {
@@ -153,9 +190,16 @@ export default function DBArchitect() {
     setIntent(null); setView(next); window.history.replaceState(null, "", `#${viewSlug(next)}`); setMobileNav(false);
   }
 
+  const logoutNotice = logoutState === "error" && (
+    <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs leading-5">
+      <span>Sign-out could not be confirmed. Retry.</span>
+      <button type="button" onClick={logout} className="rounded-lg border border-current px-3 py-1.5 font-semibold">Retry sign-out</button>
+    </div>
+  );
+
   if (auth === "loading") return <div className="grid min-h-screen place-items-center bg-[#0b1120] text-white"><motion.div initial={{ opacity: 0, scale: .9 }} animate={{ opacity: 1, scale: 1 }} className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-indigo-500"><Database size={20} /></span><div><div className="text-sm font-semibold">DB Architect</div><div className="flex items-center gap-2 text-xs text-ink-muted"><Loader2 size={12} className="animate-spin" />Opening workspace…</div></div></motion.div></div>;
-  if (auth === "error") return <div className="grid min-h-screen place-items-center bg-[#0b1120] px-6 text-center text-white"><div className="max-w-sm"><span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white/10"><Database size={22} /></span><h1 className="mt-4 text-lg font-semibold">Can&apos;t reach the workspace</h1><p className="mt-2 text-sm leading-6 text-slate-400">The server isn&apos;t answering right now (a cold start or a dropped connection). You are still signed in.</p><div className="mt-5 flex justify-center gap-2"><button onClick={() => setAuth("loading")} className="rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-bold hover:bg-indigo-400">Try again</button><button onClick={logout} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300">Sign out</button></div></div></div>;
-  if (auth === "anonymous") return <AuthScreen onAuthenticated={(signedIn) => { if (signedIn) { if (signedIn.token) setToken(signedIn.token); setUser({ id: signedIn.id, email: signedIn.email, name: signedIn.name }); setAuth("ready"); } else { loadIdentity(); } }} />;
+  if (auth === "error") return <div className="grid min-h-screen place-items-center bg-[#0b1120] px-6 text-center text-white"><div className="max-w-sm"><span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white/10"><Database size={22} /></span><h1 className="mt-4 text-lg font-semibold">Can&apos;t reach the workspace</h1><p className="mt-2 text-sm leading-6 text-slate-400">The server isn&apos;t answering right now (a cold start or a dropped connection). You are still signed in.</p><div className="mt-5 flex justify-center gap-2"><button onClick={() => { invalidateIdentity(); setAuth("loading"); }} disabled={logoutState === "pending"} className="rounded-xl bg-indigo-500 px-4 py-2.5 text-sm font-bold hover:bg-indigo-400">Try again</button><button onClick={logout} disabled={logoutState === "pending"} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300 disabled:opacity-60">{logoutState === "pending" ? "Signing out…" : "Sign out"}</button></div><div className="mt-4">{logoutNotice}</div></div></div>;
+  if (auth === "anonymous") return <AuthScreen onAuthenticated={(signedIn) => { if (signedIn) { invalidateIdentity(); if (signedIn.token) setToken(signedIn.token); setUser({ id: signedIn.id, email: signedIn.email, name: signedIn.name }); setAuth("ready"); } else { loadIdentity(); } }} />;
 
   // Scan details arrive asynchronously. The Ask Data planner may only see
   // the exact selected, authorized project/scan snapshot. A stale response
@@ -294,6 +338,7 @@ export default function DBArchitect() {
         orgName={project?.organizationName}
         user={user}
         onSignOut={logout}
+        signingOut={logoutState === "pending"}
         onNewProject={() => setProjectDialog(true)}
       />
       <AnimatePresence>{mobileNav && <motion.button initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} aria-label="Close navigation" onClick={() => setMobileNav(false)} className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-sm lg:hidden" />}</AnimatePresence>
@@ -316,6 +361,7 @@ export default function DBArchitect() {
           canWrite={canWrite}
         />
         <main className="mx-auto max-w-[1500px] p-4 sm:p-6">
+          {logoutNotice}
           <div className="mb-5 flex items-end justify-between gap-4"><div><div className="text-[10px] font-bold uppercase tracking-[0.16em] text-indigo-500">{project?.name ?? "Workspace"}</div><motion.h1 key={view} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .3 }} className="mt-1 text-2xl font-bold tracking-tight text-ink">{view}</motion.h1><p className="mt-1 text-xs text-ink-muted">{viewSubtitle(view, model, detail?.version?.label ?? undefined)}</p></div>{(captureState === "loading" || projectsPhase === "loading" || dashboardPhase === "loading" || captureState === "refreshing") && <div role="status" className="flex shrink-0 items-center gap-2 text-xs text-ink-muted"><Loader2 size={14} className="animate-spin" />{captureState === "refreshing" ? "Refreshing…" : "Loading scope…"}</div>}</div>
           {scopeNotice && <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-xs leading-5 text-ink"><span>{scopeNotice}</span>{(projectsPhase === "error" || dashboardPhase === "error" || captureState === "error" || captureState === "stale" || captureState === "missing") && <button className="rounded-lg border border-line bg-elevated px-3 py-1.5 font-semibold text-ink hover:bg-muted" onClick={projectsPhase === "error" ? loadProjects : reload}>Retry scope</button>}</div>}
           {activeReview && <section aria-label="Guided review progress" className="mb-4 rounded-xl border border-indigo-500/25 bg-indigo-500/[.05] p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><div className="text-xs font-bold text-ink">Guided capture review · {reviewProgress(activeReview)}/3</div><p className="mt-1 break-words text-[11px] text-ink-muted">{activeReview.target.title} · <code>{activeReview.target.entityName}</code></p></div><div className="flex flex-wrap gap-2">{!activeReview.artifactPrepared && <button type="button" onClick={resumeReview} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-indigo-500">{!activeReview.findingRead?"Review finding":!activeReview.impactRead?"Review dependency evidence":"Prepare report"}</button>}<button type="button" onClick={cancelReview} className="rounded-lg border border-line bg-elevated px-3 py-2 text-xs font-semibold text-ink focus-visible:outline-2 focus-visible:outline-indigo-500">{activeReview.artifactPrepared?"Finish guide":"Cancel guide"}</button></div></div><div aria-label="Explicit review steps" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-muted"><span>{activeReview.findingRead?"✓":"1."} Finding evidence</span><span>{activeReview.impactRead?"✓":"2."} Dependency evidence</span><span>{activeReview.artifactPrepared?"✓":"3."} Report prepared</span></div><p className="mt-1 text-[11px] text-ink-muted">Local progress for this capture only; no automatic triage or database changes.</p></section>}

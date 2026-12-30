@@ -19,6 +19,7 @@ on:
       - 'src/components/views/catalog-view.tsx'
       - 'src/lib/project-catalog.ts'
       - 'src/components/app-shell/use-workspace-scope.ts'
+      - 'src/components/app-shell/sidebar.tsx'
       - 'src/components/views/explorer-view.tsx'
       - 'src/components/views/observed-lineage-view.tsx'
       - 'src/lib/openlineage-evidence.ts'
