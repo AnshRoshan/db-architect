@@ -145,6 +145,19 @@ and non-superuser permissions, compares scoped metadata fingerprints before and
 after, and removes only its newly created restore database and private archive.
 It does not schedule production backups, verify connector credential decryption,
 or replace off-host retention and a tested recovery plan preserving the seal key.
+
+The standalone offline synthetic credential-recovery test verifies that an encrypted
+credential envelope remains decryptable after a metadata DSN change when the
+matching historical seal material is independently available. It does not restore
+a database connection or contact a source. A metadata archive does not contain
+the externally managed seal key. For real recovery, retain the matching historical
+`DB_ARCHITECT_SECRET` under controlled secret-manager recovery and validate
+decryptability before allowing source use. Legacy envelopes sealed without that
+setting depend on the exact original `DATABASE_URL` string; changing the DSN or
+introducing an unrelated explicit key does not migrate existing envelopes. Plan a
+reviewed migration or re-sealing procedure before either change. Never log or
+distribute the DSN, key, ciphertext or plaintext. Rotation is not part of this drill.
+
 Cleanup removes only that
 generated CI project's disposable data. It performs no image/package
 publication, provider requests, source queries, or hosted deployment.
