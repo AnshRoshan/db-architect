@@ -5,6 +5,8 @@ import { analyzeArchitecture, type ArchitectureReport, type FlowInput, type Stor
 import type { Finding } from "./analysis";
 import { backfillStores } from "./scan";
 import type { SchemaModel } from "./schema-model";
+import { groupActiveFindings } from "./project-findings";
+export { normalizeFindingRow } from "./project-findings";
 
 export interface LoadedStore {
   id: string;
@@ -37,23 +39,6 @@ export interface ProjectContext {
     version: number | null;
     entities: number;
   }[];
-}
-
-export function normalizeFindingRow(f: Record<string, unknown>): Finding {
-  return {
-    ruleId: String(f.ruleId ?? f.rule_id ?? "UNKNOWN"),
-    category: (f.category as Finding["category"]) ?? "structure",
-    severity: (f.severity as Finding["severity"]) ?? "info",
-    title: String(f.title ?? ""),
-    object: String(f.object ?? f.objectName ?? f.object_name ?? ""),
-    evidence: (f.evidence as Record<string, unknown>) ?? {},
-    explanation: String(f.explanation ?? ""),
-    recommendation: String(f.recommendation ?? ""),
-    confidence: Number(f.confidence ?? 50),
-    requiresWorkload: Boolean(f.requiresWorkload ?? f.requires_workload),
-    limitations: Array.isArray(f.limitations) ? (f.limitations as string[]) : [],
-    evidenceLevel: (f.evidenceLevel ?? f.evidence_level ?? "schema") as Finding["evidenceLevel"],
-  };
 }
 
 /**
@@ -89,11 +74,7 @@ export async function loadProjectContext(projectId: string): Promise<ProjectCont
 
   const modelByScan = new Map(models.map((m) => [m.scanId, m.model as unknown as SchemaModel]));
   const versionByScan = new Map(versions.map((v) => [v.scanId, v]));
-  const findingsByScan = new Map<string, Finding[]>();
-  for (const row of findingRows) {
-    if (row.status === "dismissed" || row.status === "fixed") continue;
-    findingsByScan.set(row.scanId, [...(findingsByScan.get(row.scanId) ?? []), normalizeFindingRow(row as unknown as Record<string, unknown>)]);
-  }
+  const findingsByScan = groupActiveFindings(findingRows);
 
   const loadedStores: LoadedStore[] = stores.map((s) => {
     const scan = latest.get(s.id);

@@ -258,7 +258,9 @@ sends the question and metadata context to that provider. The explanation is
 explicitly **unverified**: the application does not validate its claims or
 references and does not attach fabricated citations. A failed or unusable
 provider answer falls back to built-in rules, visibly labeled with the actual
-engine and fallback. No source rows are retrieved by this assistant.
+engine and fallback. Each optional provider operation has a total 15-second
+async deadline (request and response decoding); exceeding it aborts the
+request where supported and falls back without retrying. No source rows are retrieved by this assistant.
 
 ### Reports and artifacts
 
