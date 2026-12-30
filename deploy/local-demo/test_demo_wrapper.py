@@ -166,5 +166,108 @@ class BuildInputTests(unittest.TestCase):
         self.assertEqual(required - paths, set(), "Docker build inputs must trigger the real PR smoke")
 
 
+class BackupProofTests(unittest.TestCase):
+    def test_refuses_non_ci_before_docker(self):
+        result = subprocess.run(["python3", str(HERE / "backup-restore-proof.py"),
+                                 "--project", "invalid", "--container", "invalid",
+                                 "--fixture", "invalid"],
+                                env={**os.environ, "GITHUB_ACTIONS": "false"},
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Disposable metadata restore proof failed.", result.stderr)
+
+    def test_fixture_and_container_binding_before_exec(self):
+        import hashlib
+        import json
+        import runpy
+        from unittest.mock import patch
+        module = runpy.run_path(str(HERE / "backup-restore-proof.py"))
+        run = module["run"]
+        container = "a" * 64
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            project = "db-architect-demo-" + hashlib.sha256(str(root).encode()).hexdigest()[:12]
+            fixture = root / ".env.db-architect-demo.local/ci-workspace.json"
+            fixture.parent.mkdir()
+            valid = {"project": "11111111-1111-4111-8111-111111111111",
+                     "scans": ["22222222-2222-4222-8222-222222222222",
+                               "33333333-3333-4333-8333-333333333333",
+                               "44444444-4444-4444-8444-444444444444"]}
+            fixture.write_text(json.dumps(valid))
+            inspect = [{"Id": container, "Config": {"Labels": {
+                "com.docker.compose.project": project,
+                "com.docker.compose.service": "app"}},
+                "State": {"Running": True}, "HostConfig": {"PortBindings": {}}}]
+            with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
+                 patch.dict(run.__globals__, {"__file__": str(root / "deploy/local-demo/backup-restore-proof.py")}), \
+                 patch("subprocess.check_output", return_value=json.dumps(inspect).encode()) as lookup, \
+                 patch("subprocess.run") as execute:
+                with self.assertRaises(ValueError):
+                    run(project, container, fixture)
+                lookup.assert_called_once()
+                execute.assert_not_called()
+                inspect[0]["Config"]["Labels"]["com.docker.compose.service"] = "metadata"
+                lookup.return_value = json.dumps(inspect).encode()
+                run(project, container, fixture)
+                execute.assert_called_once()
+                self.assertEqual(execute.call_args.args[0][:4], ["docker", "exec", container, "timeout"])
+                execute.reset_mock()
+                lookup.reset_mock()
+                fixture.write_text(json.dumps({**valid, "scans": [valid["project"]]*3}))
+                with self.assertRaises(ValueError):
+                    run(project, container, fixture)
+                lookup.assert_not_called()
+                execute.assert_not_called()
+
+    def test_shell_cleanup_is_scoped_to_created_restore_database(self):
+        import runpy
+        shell = runpy.run_path(str(HERE / "backup-restore-proof.py"))["SHELL"]
+        with tempfile.TemporaryDirectory() as rootdir:
+            root = Path(rootdir)
+            log = root / "log"
+            fake = root / "bin"
+            fake.mkdir()
+            script = r"""#!/usr/bin/env python3
+import os,sys
+from pathlib import Path
+name=Path(sys.argv[0]).name
+args=sys.argv[1:]
+mode=os.environ["MODE"]
+with open(os.environ["LOG"],"a") as f: f.write(name+" "+(" ".join(args) if name in ("createdb","dropdb") else "")+"\n")
+if name=="psql":
+    sql=args[-1]
+    if "count(*) FROM pg_database" in sql: print("1" if mode=="exists" else "0")
+    elif "SELECT md5" in sql:
+        print(("b" if mode=="mismatch" and "restore_fixture" in args else "a")*32)
+    else: print("t")
+elif name=="createdb" and mode=="create_fail": sys.exit(1)
+elif name=="pg_restore" and mode=="restore_fail": sys.exit(1)
+"""
+            for name in ["psql", "pg_dump", "createdb", "pg_restore", "dropdb"]:
+                path = fake / name
+                path.write_text(script)
+                path.chmod(0o700)
+            for mode in ["exists", "create_fail", "restore_fail", "mismatch", "success"]:
+                with self.subTest(mode=mode):
+                    log.write_text("")
+                    result = subprocess.run(
+                        ["sh", "-c", shell, "backup-proof", "restore_fixture", "fixture", "scans"],
+                        env={**os.environ, "PATH": str(fake) + os.pathsep + os.environ["PATH"],
+                             "DEMO_DB_APP_PASSWORD": "synthetic", "MODE": mode, "LOG": str(log)},
+                        capture_output=True, text=True, timeout=15)
+                    operations = log.read_text()
+                    self.assertEqual(result.returncode == 0, mode == "success")
+                    self.assertNotIn("dropdb -U postgres db_architect", operations)
+                    if mode == "exists":
+                        self.assertNotIn("pg_dump", operations)
+                        self.assertNotIn("createdb", operations)
+                    if mode in ("exists", "create_fail"):
+                        self.assertNotIn("pg_restore", operations)
+                        self.assertNotIn("dropdb", operations)
+                    else:
+                        self.assertIn("dropdb -U postgres restore_fixture", operations)
+
+
 if __name__ == "__main__":
     unittest.main()

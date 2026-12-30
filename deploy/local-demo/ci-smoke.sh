@@ -140,6 +140,7 @@ fetch("http://"+process.argv[1]+":8999",{signal:AbortSignal.timeout(2500)}).then
 ' "$ip"
 echo "Separate synthetic service unreachable from the isolated demo network."
 python3 "$here/check-demo.py" --port 31472 --snapshot "$snapshot"
+python3 "$here/backup-restore-proof.py" --project "$project" --container "$metadata" --fixture "$snapshot"
 "$here/demo.sh" down
 # Recreate the containers using the same locally generated credentials and
 # retained named metadata volume. The user's normal up/down lifecycle.

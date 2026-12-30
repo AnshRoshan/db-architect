@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ArrowRight, Check, ClipboardCopy, Download, FileCode2, GitMerge, Layers, ListChecks, Loader2, Lock, Play, Save, Shuffle, Table2, Wand2 } from "lucide-react";
 import { TRANSFORMABLE_ENGINES as ENGINE_LIST, ENGINES, engineLabel, isRelational, type Engine } from "@/lib/engines";
@@ -24,7 +24,7 @@ export default function TransformStudio({ scanId, projectId, canWrite, model, in
   const source = model?.engine as Engine | undefined;
   const [target, setTarget] = useState<Engine | null>(null);
   const [opts, setOpts] = useState<Opts>({ embed: "auto", camelCase: true, arrays: "child_table", nested: "flatten", targetNamespace: "" });
-  const [plan, setPlan] = useState<Plan | null>(null);
+  const [planResult, setPlanResult] = useState<{ key: string; plan: Plan } | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<Tab>("decisions");
@@ -42,39 +42,70 @@ export default function TransformStudio({ scanId, projectId, canWrite, model, in
   const [lossyOnly, setLossyOnly] = useState(false);
 
   useEffect(() => {
-    setPlan(null); setPreview(null); setSaved(null); setErr("");
+    setPlanResult(null); setPreview(null); setSaved(null); setErr("");
     if (!source) { setTarget(null); return; }
     const want = initialTarget && initialTarget !== source ? (initialTarget as Engine) : null;
     setTarget(want && want in ENGINES ? want : source === "mongodb" ? "postgres" : "mongodb");
   }, [scanId, source, initialTarget]);
 
   useEffect(() => {
+    let active = true;
+    setConns([]); setConnId(""); setConsent(false);
     if (!projectId) return;
-    fetch(`/api/v1/connections?projectId=${projectId}`).then((x) => x.json()).then((r) => setConns((r.connections ?? []).filter((c: Conn) => c.hasCredentials && c.status !== "revoked" && (!c.purpose||c.purpose==="architecture")))).catch(() => undefined);
+    fetch(`/api/v1/connections?projectId=${projectId}`).then((x) => x.json()).then((r) => {
+      if (active) setConns((r.connections ?? []).filter((c: Conn) => c.hasCredentials && c.status !== "revoked" && (!c.purpose || c.purpose === "architecture")));
+    }).catch(() => undefined);
+    return () => { active = false; };
   }, [projectId]);
 
   const optsKey = JSON.stringify(opts);
-  const run = useCallback(async () => {
-    if (!scanId || !target) return;
-    setLoading(true); setErr(""); setPreview(null); setSaved(null);
-    const r = await fetch("/api/v1/transform", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "plan", scanId, targetEngine: target, options: { ...opts, targetNamespace: opts.targetNamespace || undefined } }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach the server" }));
-    setLoading(false);
-    if (r.plan) setPlan(r.plan); else { setPlan(null); setErr(r.error ?? "Could not build a plan"); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scanId, target, optsKey]);
-  useEffect(() => { const t = window.setTimeout(run, 250); return () => window.clearTimeout(t); }, [run]);
+  const planKey = JSON.stringify([scanId, projectId, source, initialTarget, target, canWrite, optsKey]);
+  const previewKey = JSON.stringify([planKey, mode, connId, limit, mask, consent]);
+  const planEpoch = useRef(0);
+  const previewEpoch = useRef(0);
+  const plan = planResult?.key === planKey ? planResult.plan : null;
+  // Invalidate before paint, including A → B → A and unmount. Aborting a
+  // request is not sufficient: a response may already be queued.
+  useLayoutEffect(() => {
+    ++planEpoch.current;
+    setPlanResult(null); setSaved(null); setSaving(false); setErr("");
+    setLoading(Boolean(scanId && target && source && source !== "redis"));
+    return () => { ++planEpoch.current; };
+  }, [planKey, scanId, source, target]);
+  useLayoutEffect(() => {
+    ++previewEpoch.current;
+    setPreview(null); setPreviewing(false);
+    return () => { ++previewEpoch.current; };
+  }, [previewKey]);
+
+  useEffect(() => {
+    if (!scanId || !target || !source || source === "redis") return;
+    const epoch = planEpoch.current;
+    const controller = new AbortController();
+    const t = window.setTimeout(async () => {
+      const r = await fetch("/api/v1/transform", { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "plan", scanId, targetEngine: target, options: { ...opts, targetNamespace: opts.targetNamespace || undefined } }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach the server" }));
+      if (epoch !== planEpoch.current || controller.signal.aborted) return;
+      setLoading(false);
+      if (r.plan) setPlanResult({ key: planKey, plan: r.plan }); else setErr(r.error ?? "Could not build a plan");
+    }, 250);
+    return () => { window.clearTimeout(t); controller.abort(); };
+  }, [planKey, scanId, source, target, opts]);
 
   async function save() {
-    if (!target) return;
+    if (!target || !plan || !canWrite || saving) return;
+    const epoch = planEpoch.current;
     setSaving(true);
     const r = await fetch("/api/v1/transform", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "plan", scanId, targetEngine: target, options: { ...opts, targetNamespace: opts.targetNamespace || undefined }, save: true, label: `${engineLabel(source ?? "")} → ${engineLabel(target)} design` }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach the server" }));
+    if (epoch !== planEpoch.current) return;
     setSaving(false);
     if (r.saved) { setSaved(r.saved.scanId); notify("Target design saved as a new schema version — open it in Diagram, Analysis or Diff"); } else notify(r.error ?? "Could not save", "error");
   }
   async function runPreview() {
-    if (!target) return;
+    if (!target || !plan || previewing || (mode === "live" && (!canWrite || !connId || !consent))) return;
+    const epoch = previewEpoch.current;
     setPreviewing(true);
     const r = await fetch("/api/v1/transform", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "preview", scanId, targetEngine: target, options: { ...opts, targetNamespace: opts.targetNamespace || undefined }, source: mode, connectionId: connId, limit, mask, consent }) }).then((x) => x.json()).catch(() => ({ error: "Could not reach the server" }));
+    if (epoch !== previewEpoch.current) return;
     setPreviewing(false);
     if (r.output) setPreview(r); else notify(r.error ?? "Preview failed", "error");
   }
@@ -160,7 +191,7 @@ export default function TransformStudio({ scanId, projectId, canWrite, model, in
                   </div>}
                   <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted"><label className="flex items-center gap-2">Rows per table <input type="range" min={1} max={10} value={limit} onChange={(e) => setLimit(Number(e.target.value))} /> <b>{limit}</b></label><label className="flex items-center gap-2"><input type="checkbox" checked={mask} onChange={(e) => setMask(e.target.checked)} /> Mask sensitive-looking text columns (keys are kept)</label></div>
                 </div>
-                <button disabled={previewing || (mode === "live" && (!connId || !consent))} onClick={runPreview} className="flex h-fit items-center justify-center gap-2 self-end rounded-xl bg-ink px-6 py-3 text-sm font-bold text-white disabled:opacity-40">{previewing ? <Loader2 size={16} className="animate-spin" /> : <Play size={15} />} Run transformation</button>
+                <button disabled={previewing || (mode === "live" && (!canWrite || !connId || !consent))} onClick={runPreview} className="flex h-fit items-center justify-center gap-2 self-end rounded-xl bg-ink px-6 py-3 text-sm font-bold text-white disabled:opacity-40">{previewing ? <Loader2 size={16} className="animate-spin" /> : <Play size={15} />} Run transformation</button>
               </div>
               {preview ? <PreviewPane preview={preview} plan={plan} /> : <div className="rounded-xl border border-dashed border-line p-10 text-center text-sm text-ink-muted">Run the transformation to watch source rows become {toMongo ? "documents" : "target rows"} — with every converter applied.</div>}
             </div>}
