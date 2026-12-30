@@ -66,7 +66,7 @@ it("does not attach a completed save to a newer displayed plan", async () => {
   render(<TransformStudio {...props} />);
   await count(1);
   await resolve(0, plan("first plan", "mongodb"));
-  fireEvent.click(screen.getByRole("button", { name: "Target schema", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Target schema" }));
   fireEvent.click(await screen.findByRole("button", { name: "Save as version" }));
   await count(2);
   expect(pending[1].body.save).toBe(true);
