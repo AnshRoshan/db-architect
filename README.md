@@ -579,3 +579,7 @@ BASE_URL=http://127.0.0.1:3000 bun run e2e
 <div align="center">
   <sub>Deterministic rules first. Evidence over guesswork. Review-only migrations and ETL; the explicitly approved live COUNT pilot is default-off.</sub>
 </div>
+
+## Product information
+
+[About, privacy, terms, licensing, security, accessibility and support](PRODUCT-INFORMATION.md).
